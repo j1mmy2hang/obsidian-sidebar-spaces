@@ -37,7 +37,7 @@ class SourceEditor extends Component {
 		const chooser = new SourceChooser(plugin.app, el, isNew ? null : space, pick, isNew);
 		/* Only for a base, so it folds away as soon as the other card is chosen.
 		   It unfolds once the base is drawn, to a height that then holds still. */
-		const toolsEl = el.createDiv("sidebar-spaces-fold is-folded is-still");
+		const toolsEl = el.createDiv("sidebar-spaces-fold sidebar-spaces-tools is-folded is-still");
 		let card: Space["kind"] | null = isNew ? null : space.kind;
 		let drawn = false;
 		let drawing = false;
@@ -176,6 +176,8 @@ class IdentityField {
 		this.setIcon(icon);
 		this.nameEl = rowEl.createEl("input", { type: "text", value: name, placeholder: "Untitled Space", attr: { "aria-label": "Space name", spellcheck: "false" } });
 		this.nameEl.addEventListener("input", () => void on.onName(this.nameEl.value));
+		this.nameEl.addEventListener("focus", () => rowEl.addClass("is-focused"));
+		this.nameEl.addEventListener("blur", () => rowEl.removeClass("is-focused"));
 		this.nameEl.addEventListener("keydown", (evt) => {
 			if (evt.key === "Enter" && !evt.isComposing) void on.onEnter?.();
 		});
@@ -363,7 +365,7 @@ export class NewSpaceModal extends Modal {
 		};
 
 		this.containerEl.addClass("sidebar-spaces-dialog");
-		this.modalEl.addClass("sidebar-spaces-modal");
+		this.modalEl.addClass("sidebar-spaces-modal", "is-new");
 		this.setTitle("New space");
 		const identity = new IdentityField(app, contentEl, { name: "", icon: "lucide-star" }, {
 			onIcon: (icon) => (space.icon = icon),

@@ -3,7 +3,7 @@
    It draws only the rows near the window, each placed by a transform, so a
    space over ten thousand notes costs the same as one over ten. It wears the
    File Explorer's own classes, so themes style it without knowing about it. */
-import { Component, Keymap, Menu, normalizePath, Notice, setIcon, TFile, TFolder } from "obsidian";
+import { Component, Keymap, Menu, normalizePath, Notice, requireApiVersion, setIcon, TFile, TFolder } from "obsidian";
 import type { App, TAbstractFile } from "obsidian";
 import { dragManager, isListed } from "./internals.ts";
 import { buildRows, folderId } from "./tree.ts";
@@ -397,7 +397,7 @@ export class SpaceList extends Component {
 		const { fileManager, vault, workspace } = this.app;
 		try {
 			const file =
-				typeof fileManager.createNewNote === "function"
+				requireApiVersion("1.16.0")
 					? await fileManager.createNewNote({ parent })
 					: await vault.create(this.freePath(parent, "Untitled", ".md"), "");
 			await workspace.getLeaf(where).openFile(file, { active: true, state: { mode: "source" }, eState: { rename: "all" } });

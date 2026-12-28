@@ -489,7 +489,7 @@
 }
 
 /* With the footer below it, one of the two gaps around it goes as well. */
-.sidebar-spaces-fold.is-folded:has(+ .sidebar-spaces-footer) {
+.is-new .sidebar-spaces-tools.is-folded {
   margin-bottom: calc(-1 * var(--size-4-3));
 }
 
@@ -515,7 +515,7 @@
   transition: border-color 150ms ease-out;
 }
 
-.sidebar-spaces-identity:has(input:focus) {
+.sidebar-spaces-identity.is-focused {
   border-color: var(--background-modifier-border-focus);
 }
 
@@ -687,7 +687,7 @@ button.sidebar-spaces-kind:focus-visible {
 
 /* A new space has its footer below that, so the list gives up what the dialog
    (85vh at most) would not have room for. */
-.sidebar-spaces-fold:has(+ .sidebar-spaces-footer) .bases-view[data-view-type="sidebar-space"] {
+.is-new .sidebar-spaces-tools .bases-view[data-view-type="sidebar-space"] {
   height: clamp(96px, 85vh - 436px, 256px);
 }
 
@@ -866,7 +866,7 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
 }
 
 /* What the parts around it leave of the screen, so the dialog need not scroll. */
-.is-phone .sidebar-spaces-fold:has(+ .sidebar-spaces-footer) .bases-view[data-view-type="sidebar-space"] {
+.is-phone .is-new .sidebar-spaces-tools .bases-view[data-view-type="sidebar-space"] {
   height: clamp(148px, 100vh - var(--safe-area-inset-top) - var(--safe-area-inset-bottom) - 560px, 256px);
 }
 
@@ -905,6 +905,6 @@ body.is-phone:not(.is-native-sheet, .is-sidebar-web-view) .modal.sidebar-spaces-
 /* A space's own base has one view, so the toolbar's view switcher and its
    filters for all views have nothing to add. */
 .is-own-base .sidebar-spaces-embed .bases-toolbar-views-menu,
-.is-own-base ~ .bases-toolbar-menu .bases-toolbar-section:first-child:has(+ .bases-toolbar-section .bases-query-container) {
+.is-own-base ~ .bases-toolbar-menu .bases-filter-page .bases-toolbar-section:first-child {
   display: none;
 }
