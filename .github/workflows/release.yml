@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ["*"]
+    # Betas, such as 1.2.3-beta.1, are released by hand.
+    tags: ["*", "!*-*"]
 
 permissions:
   contents: write
