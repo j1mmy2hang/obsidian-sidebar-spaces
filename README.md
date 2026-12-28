@@ -1,16 +1,16 @@
 <br>
 <p align="center">
-  <img src="assets/hero-realistic.png" alt="Sidebar Spaces: the “spaces” we love from Arc Browser, in Obsidian sidebar. An Obsidian window with a Library space in its sidebar, and more spaces lined up beside it." width="100%">
+  <img src="assets/banner-1.png" alt="Swipe your Obsidian sidebar like Arc Spaces. Sidebar panes fan out beside an Obsidian window that shows the Work space." width="100%">
+</p>
+<p align="center">
+  <img src="assets/banner-2.png" alt="Arc spaces, now in your Obsidian sidebar. Five spaces stacked in layers above an Obsidian window." width="100%">
 </p>
 
-<h4 align="center">Sidebar Spaces lets you create custom, swipeable spaces from folders or Obsidian Bases.</h4>
+<h4 align="center">Sidebar Spaces lets you create custom, swipeable spaces in sidebar from folders or Obsidian Bases.</h4>
 
-<br>
 <p align="center">
   <img src="assets/demo-v4.gif" alt="Swiping between spaces in the sidebar, then making a new one from a filter" width="100%">
 </p>
-
-<br>
 
 ## A space is based on a folder or an Obsidian base
 
@@ -65,6 +65,8 @@ npm test
 
 | File | Job |
 | --- | --- |
+| `src/main.ts` | Loads the plugin, and keeps the spaces and settings |
+| `src/settings.ts` | The settings tab |
 | `src/base-view.ts` | Runs a base and passes on its results |
 | `src/folder-watch.ts` | Follows a folder and passes it on |
 | `src/tree.ts` | Turns a folder or results into rows; no DOM |
