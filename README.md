@@ -27,7 +27,14 @@ This could be an existing base you own, or you can design one for the space (sav
 
 ## Use
 
-Everything should be quite intuitive. 
+1. Turn the plugin on. Your spaces open in the left sidebar.
+2. Select **Create a space**, then choose a folder or a base.
+3. Add a few more, and swipe sideways in the sidebar to move between them. You can also click the icons at the bottom.
+
+- **Edit a space, or add a new one:** right-click its icon. On mobile, touch and hold.
+- **Reorder or delete spaces:** go to Settings → Sidebar Spaces.
+- **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.
+- **Closed the sidebar tab?** Run **Show spaces** from the command palette.
 
 
 ## Good to know
@@ -39,8 +46,12 @@ Everything should be quite intuitive.
 
 ## Install
 
-Copy `main.js`, `manifest.json` and `styles.css` from a release into
-`<vault>/.obsidian/plugins/sidebar-spaces/`, then turn it on in Settings →
+1. In Obsidian, go to Settings → Community plugins → Browse.
+2. Search for **Sidebar Spaces**, then select **Install** and **Enable**.
+
+Alternatively, install it by hand -- copy `main.js`, `manifest.json` and `styles.css` from the
+[latest release](https://github.com/j1mmy2hang/obsidian-sidebar-spaces/releases/latest)
+into `<vault>/.obsidian/plugins/sidebar-spaces/`, then turn it on in Settings →
 Community plugins.
 
 ## Develop
