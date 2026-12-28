@@ -1,0 +1,277 @@
+/* The sidebar pane: spaces side by side, and a switcher at its foot.
+
+   The swipe is the browser's own. The spaces sit in a horizontal scroller with
+   CSS scroll snapping, so it follows the fingers, carries the momentum and
+   lands without any code running. The plugin only reads where it landed. */
+import { Component, ItemView, Menu, setIcon, TFolder } from "obsidian";
+import type { WorkspaceLeaf } from "obsidian";
+import { SpaceQuery } from "./base-view.ts";
+import { FolderWatch } from "./folder-watch.ts";
+import type SidebarSpacesPlugin from "./main.ts";
+import type { Space } from "./main.ts";
+import { SpaceList } from "./space-list.ts";
+
+export const VIEW_TYPE = "sidebar-spaces";
+const CURRENT_KEY = "sidebar-spaces-current";
+export const foldsKey = (space: Space) => `sidebar-spaces-folds-${space.id}`;
+const SWIPE_SLOP_PX = 10;
+
+class Pane extends Component {
+	readonly el: HTMLElement;
+	readonly list: SpaceList;
+	private titleEl: HTMLElement;
+	/* Bases waits for its element to be laid out, so this is transparent
+	   rather than hidden. */
+	private queryEl: HTMLElement;
+	private source: FolderWatch | SpaceQuery | null = null;
+	private shown = "";
+
+	constructor(
+		private view: SpacesView,
+		public space: Space,
+	) {
+		super();
+		this.el = createDiv("sidebar-spaces-pane");
+		this.titleEl = this.el.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
+		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space)));
+		this.queryEl = this.el.createDiv({ cls: "sidebar-spaces-query", attr: { "aria-hidden": "true" } });
+	}
+
+	onload(): void {
+		const menu = (evt: MouseEvent) => {
+			evt.preventDefault();
+			this.view.showSpaceMenu(evt, this.space);
+		};
+		this.registerDomEvent(this.titleEl, "click", menu);
+		this.registerDomEvent(this.titleEl, "contextmenu", menu);
+		this.register(() => this.el.remove());
+	}
+
+	update(space: Space): void {
+		this.space = space;
+		this.titleEl.setText(space.name);
+		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base]);
+		if (shown !== this.shown) {
+			this.shown = shown;
+			this.reload();
+		}
+	}
+
+	isBase(path: string): boolean {
+		return this.space.kind === "base" && !!path && this.space.path === path;
+	}
+
+	/* The list stays as it is until the new source answers. */
+	reload(): void {
+		if (this.source) this.removeChild(this.source);
+		const { app } = this.view;
+		const { kind, path, view } = this.space;
+		const problem = (message: string) => this.list.setProblem(message);
+		this.source = this.addChild(
+			kind === "folder"
+				? new FolderWatch(app, path, (folder) => this.list.setContent({ kind, folder }), problem)
+				: new SpaceQuery(app, this.queryEl, this.space, view, (groups) => this.list.setContent({ kind, groups }), problem),
+		);
+	}
+}
+
+export class SpacesView extends ItemView {
+	navigation = false;
+	icon = "lucide-gallery-horizontal-end";
+	private scroller!: HTMLElement;
+	private track!: HTMLElement;
+	private switcher!: HTMLElement;
+	private welcome!: HTMLElement;
+	private panes = new Map<string, Pane>();
+	private current: string | null;
+
+	constructor(
+		leaf: WorkspaceLeaf,
+		private plugin: SidebarSpacesPlugin,
+	) {
+		super(leaf);
+		this.current = this.app.loadLocalStorage(CURRENT_KEY) as string | null;
+	}
+
+	getViewType(): string {
+		return VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return "Spaces";
+	}
+
+	async onOpen(): Promise<void> {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.addClass("sidebar-spaces");
+		this.scroller = contentEl.createDiv("sidebar-spaces-scroller");
+		this.track = this.scroller.createDiv("sidebar-spaces-track");
+		this.welcome = contentEl.createDiv("sidebar-spaces-welcome");
+		this.welcome.createDiv({ text: "A space shows a folder, or the notes a base finds. Swipe sideways to move between spaces." });
+		this.welcome
+			.createEl("button", { text: "Create a space", cls: "mod-cta" })
+			.addEventListener("click", () => this.plugin.promptNewSpace());
+		this.switcher = contentEl.createDiv({ cls: "sidebar-spaces-switcher", attr: { role: "tablist" } });
+
+		this.registerDomEvent(this.scroller, "scroll", () => this.light(this.indexAt()), { passive: true });
+		this.registerDomEvent(this.scroller, "scrollend", () => {
+			/* A closed sidebar has no width, and so no place to read. */
+			if (this.scroller.clientWidth) this.remember(this.indexAt());
+		});
+		/* A new width moves every space, but the scroller keeps its offset in
+		   pixels. This runs after layout and before paint, so nothing jumps. */
+		const resizer = new ResizeObserver(() => this.hold());
+		resizer.observe(this.scroller);
+		this.register(() => resizer.disconnect());
+		this.guardDrawer();
+
+		this.registerEvent(
+			this.app.vault.on("modify", (file) => {
+				for (const pane of this.panes.values()) if (pane.isBase(file.path)) pane.reload();
+			}),
+		);
+		const reloadIfBase = (file: { path: string }) => {
+			for (const pane of this.panes.values()) if (pane.isBase(file.path)) pane.reload();
+		};
+		this.registerEvent(this.app.vault.on("create", reloadIfBase));
+		this.registerEvent(this.app.vault.on("delete", reloadIfBase));
+		this.sync();
+	}
+
+	/* Makes the pane match the settings. Spaces that stay keep their list. */
+	sync(): void {
+		if (!this.track) return;
+		const { spaces, noteStyle, showName } = this.plugin.settings;
+		this.contentEl.toggleClass("is-spacious", noteStyle === "spacious");
+		this.contentEl.toggleClass("has-no-names", !showName);
+		this.contentEl.toggleClass("has-no-spaces", spaces.length === 0);
+		this.contentEl.style.setProperty("--spaces", String(Math.max(1, spaces.length)));
+
+		for (const [id, pane] of this.panes) {
+			if (spaces.some((space) => space.id === id)) continue;
+			this.panes.delete(id);
+			this.removeChild(pane);
+		}
+		this.track.querySelectorAll(":scope > .sidebar-spaces-stop").forEach((el) => el.remove());
+		spaces.forEach((space, i) => {
+			let pane = this.panes.get(space.id);
+			if (!pane) this.panes.set(space.id, (pane = this.addChild(new Pane(this, space))));
+			if (this.track.children[i] !== pane.el) this.track.insertBefore(pane.el, this.track.children[i] ?? null);
+			pane.update(space);
+		});
+		/* The snap points are still markers, not the panes, so the panes can be
+		   drawn off their place without moving where a swipe lands. */
+		spaces.forEach((_, i) => {
+			this.track.createDiv("sidebar-spaces-stop").style.insetInlineStart = `${(i * 100) / spaces.length}%`;
+		});
+		this.renderSwitcher();
+		this.hold();
+	}
+
+	step(by: number): void {
+		this.goTo(this.plugin.settings.spaces[this.index() + by]?.id);
+	}
+
+	/* The scroller glides there, just as a swipe would land. */
+	goTo(id: string | undefined): void {
+		const i = this.plugin.settings.spaces.findIndex((space) => space.id === id);
+		if (i < 0) return;
+		/* Where it is going counts at once, so a resize or a new space on the
+		   way cannot send it back. The switcher follows the scroll. */
+		this.remember(i);
+		if (!this.scroller.clientWidth) return this.light(i);
+		const { win } = this.scroller;
+		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
+	}
+
+	showSpaceMenu(evt: MouseEvent, space: Space): void {
+		const menu = new Menu();
+		const add = (section: string, title: string, icon: string, run: () => void) =>
+			menu.addItem((item) => item.setSection(section).setTitle(title).setIcon(icon).onClick(run));
+		add("space", "Edit space", "lucide-sliders-horizontal", () => this.plugin.editSpace(space));
+		const source = space.path ? this.app.vault.getAbstractFileByPath(space.path) : null;
+		const list = this.panes.get(space.id)?.list;
+		if (space.kind === "base" && source) add("space", "Open base", "lucide-layout-list", () => void this.plugin.openBase(space));
+		if (space.kind === "folder" && source instanceof TFolder && list) {
+			add("space", "Collapse all folders", "lucide-chevrons-down-up", () => list.collapseAll());
+			add("action", "New note", "lucide-edit", () => void list.createNote(source, false));
+			add("action", "New folder", "lucide-folder-plus", () => void list.createFolder(source));
+		}
+		add("new", "New space", "lucide-plus", () => this.plugin.promptNewSpace());
+		menu.showAtMouseEvent(evt);
+	}
+
+	private index(): number {
+		return Math.max(0, this.plugin.settings.spaces.findIndex((space) => space.id === this.current));
+	}
+
+	private rtl = () => getComputedStyle(this.scroller).direction === "rtl";
+	private offset = (i: number) => i * this.scroller.clientWidth * (this.rtl() ? -1 : 1);
+	private indexAt = () => Math.round(Math.abs(this.scroller.scrollLeft) / Math.max(1, this.scroller.clientWidth));
+
+	private hold(): void {
+		if (this.scroller.clientWidth) this.scroller.scrollLeft = this.offset(this.index());
+		this.light(this.index());
+	}
+
+	private remember(i: number): void {
+		const id = this.plugin.settings.spaces[i]?.id;
+		if (id && id !== this.current) this.app.saveLocalStorage(CURRENT_KEY, (this.current = id));
+	}
+
+	private light(active: number): void {
+		this.switcher.querySelectorAll(".sidebar-spaces-tab").forEach((el, i) => {
+			el.toggleClass("is-active", i === active);
+			el.setAttr("aria-selected", i === active);
+		});
+	}
+
+	private renderSwitcher(): void {
+		this.switcher.empty();
+		for (const space of this.plugin.settings.spaces) {
+			const tab = this.switcher.createDiv({
+				cls: "sidebar-spaces-tab clickable-icon",
+				attr: { role: "tab", "aria-label": space.name, "data-tooltip-position": "top" },
+			});
+			setIcon(tab, space.icon);
+			tab.addEventListener("click", () => this.goTo(space.id));
+			tab.addEventListener("contextmenu", (evt) => this.showSpaceMenu(evt, space));
+		}
+	}
+
+	/* On a phone the pane sits in a drawer that a sideways swipe closes. A swipe
+	   the scroller can still take stops here; one past the last space goes on. */
+	private guardDrawer(): void {
+		let start: { x: number; y: number; mine: boolean | null } | null = null;
+		this.registerDomEvent(
+			this.scroller,
+			"touchstart",
+			(evt) => {
+				const touch = evt.touches[0];
+				start = touch && evt.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, mine: null } : null;
+			},
+			{ passive: true },
+		);
+		this.registerDomEvent(
+			this.scroller,
+			"touchmove",
+			(evt) => {
+				const touch = evt.touches[0];
+				if (!start || !touch) return;
+				const dx = start.x - touch.clientX;
+				const dy = start.y - touch.clientY;
+				if (start.mine === null) {
+					if (Math.hypot(dx, dy) < SWIPE_SLOP_PX) return;
+					const { scrollLeft, scrollWidth, clientWidth } = this.scroller;
+					const at = Math.abs(scrollLeft);
+					const onward = this.rtl() ? dx < 0 : dx > 0;
+					start.mine = Math.abs(dx) > Math.abs(dy) && (onward ? at < scrollWidth - clientWidth - 1 : at > 1);
+				}
+				if (start.mine) evt.stopPropagation();
+			},
+			{ passive: true },
+		);
+	}
+}

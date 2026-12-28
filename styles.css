@@ -1,0 +1,688 @@
+/* Sidebar Spaces. Rows wear the File Explorer's classes, so their colours, radius
+   and type come from the theme; only what is new is styled here. */
+
+.sidebar-spaces.view-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* --- The swipe --------------------------------------------------------------
+   Scroll snapping is the whole gesture. scroll-snap-stop keeps a hard flick from
+   flying past a space, and overscroll-behavior keeps a swipe at either end from
+   leaking out of the pane. */
+
+.sidebar-spaces-scroller {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.sidebar-spaces-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.sidebar-spaces-track {
+  position: relative;
+  flex: none;
+  width: calc(100% * var(--spaces));
+  display: flex;
+  overflow: clip;
+}
+
+.sidebar-spaces-stop {
+  position: absolute;
+  inset-block: 0;
+  width: calc(100% / var(--spaces));
+  pointer-events: none;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.sidebar-spaces-pane {
+  position: relative;
+  flex: 0 0 calc(100% / var(--spaces));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A browser lands a snap with a curve that crawls through its last few pixels.
+   The scroll itself is left alone; only how it is drawn is re-timed, by an
+   animation that the scroll position drives. At rest the offset is zero. The
+   curve covers one swipe, so it repeats once per gap between spaces. */
+@supports (animation-timeline: --x) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sidebar-spaces-scroller {
+      scroll-timeline: --sidebar-spaces x;
+    }
+
+    .sidebar-spaces-pane {
+      animation: sidebar-spaces-landing both;
+      animation-iteration-count: max(1, var(--spaces) - 1);
+      animation-timeline: --sidebar-spaces;
+      animation-timing-function: linear(0 0%, .0188 2%, .0365 4%, .0523 6%, .0654 8%, .0755 10%, .0823 12%, .0859 14%, .0863 16%, .0842 18%, .0801 20%, .075 22%, .0696 24%, .0643 26%, .0589 28%, .0536 30%, .0482 32%, .0428 34%, .0375 36%, .0321 38%, .0268 40%, .0214 42%, .0161 44%, .0107 46%, .0054 48%, 0 50%, -.0054 52%, -.0107 54%, -.0161 56%, -.0214 58%, -.0268 60%, -.0321 62%, -.0375 64%, -.0428 66%, -.0482 68%, -.0536 70%, -.0589 72%, -.0643 74%, -.0696 76%, -.075 78%, -.0801 80%, -.0842 82%, -.0863 84%, -.0859 86%, -.0823 88%, -.0755 90%, -.0654 92%, -.0523 94%, -.0365 96%, -.0188 98%, 0 100%);
+    }
+
+    .sidebar-spaces-pane:dir(rtl) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes sidebar-spaces-landing {
+  from { transform: translateX(0%); }
+  to { transform: translateX(100%); }
+}
+
+/* --- Title and switcher ----------------------------------------------------- */
+
+/* As tall as the File Explorer's row of buttons, so the first note sits exactly
+   where the explorer's does. */
+.sidebar-spaces-title {
+  flex: none;
+  height: 40px;
+  padding-inline: var(--size-4-5);
+  line-height: 40px;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: var(--cursor);
+}
+
+.has-no-names .sidebar-spaces-title {
+  display: none;
+}
+
+/* The room the name gave the first row. */
+.has-no-names .sidebar-spaces-list.nav-files-container {
+  padding-top: var(--size-4-4);
+}
+
+.sidebar-spaces-switcher {
+  flex: none;
+  display: flex;
+  justify-content: safe center;
+  gap: var(--size-2-1);
+  padding: var(--size-4-2) var(--size-4-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sidebar-spaces-tab.clickable-icon {
+  flex: none;
+  padding: var(--size-2-3);
+  opacity: 0.45;
+  transition: opacity 150ms ease-out;
+}
+
+.sidebar-spaces-tab.clickable-icon.is-active {
+  opacity: 1;
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+@media (hover: hover) {
+  .sidebar-spaces-tab.clickable-icon:hover {
+    opacity: 1;
+  }
+}
+
+/* --- The list --------------------------------------------------------------- */
+
+.sidebar-spaces-list {
+  --sidebar-spaces-extra: 0px;
+  /* One level in: the File Explorer's own margin, guide and padding. */
+  --sidebar-spaces-indent: calc(var(--nav-item-children-margin-start) + var(--nav-indentation-guide-width) + var(--nav-item-children-padding-start));
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  outline: none;
+}
+
+.is-spacious .sidebar-spaces-list {
+  --sidebar-spaces-extra: 4px;
+}
+
+/* The first row's own extra room stands in for the list's. */
+.is-spacious:not(.has-no-names) .sidebar-spaces-list.nav-files-container {
+  padding-top: calc(var(--size-4-1) - var(--sidebar-spaces-extra));
+}
+
+.sidebar-spaces-sizer {
+  position: relative;
+}
+
+/* flow-root keeps the row's own bottom margin inside its measured height. */
+.sidebar-spaces-row {
+  position: absolute;
+  top: 0;
+  inset-inline: calc(var(--depth, 0) * var(--sidebar-spaces-indent)) 0;
+  display: flow-root;
+}
+
+.sidebar-spaces-row.is-leaving {
+  pointer-events: none;
+}
+
+.sidebar-spaces-probe {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The guides of every level above, drawn as one repeating background. */
+.sidebar-spaces-row::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: calc(var(--depth, 0) * var(--sidebar-spaces-indent));
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 var(--nav-item-children-margin-start),
+    var(--nav-indentation-guide-color) var(--nav-item-children-margin-start)
+      calc(var(--nav-item-children-margin-start) + var(--nav-indentation-guide-width)),
+    transparent calc(var(--nav-item-children-margin-start) + var(--nav-indentation-guide-width)) var(--sidebar-spaces-indent)
+  );
+}
+
+.sidebar-spaces-row .tree-item-self {
+  border-block: solid transparent var(--sidebar-spaces-extra);
+}
+
+/* Only notes, so they start where an arrow would. */
+.sidebar-spaces-list.is-flat .sidebar-spaces-row .tree-item-self.nav-file-title {
+  padding-inline-start: var(--size-4-2);
+}
+
+.sidebar-spaces-row .tree-item-inner {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.sidebar-spaces-detail {
+  flex: 0 1000 auto;
+  min-width: 3em;
+  margin-inline-start: auto;
+  padding-inline-start: var(--size-4-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+/* A group looks like a folder in all but colour. */
+.sidebar-spaces-heading .tree-item-self {
+  color: var(--text-faint);
+}
+
+.sidebar-spaces-empty {
+  padding: var(--size-4-2);
+  font-size: var(--font-ui-small);
+  color: var(--text-faint);
+}
+
+/* The space's query runs in here. Bases waits until its element is laid out, so
+   it is out of sight but never display: none. */
+.sidebar-spaces-query {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* --- No spaces yet ----------------------------------------------------------- */
+
+.sidebar-spaces-welcome {
+  display: none;
+}
+
+.has-no-spaces .sidebar-spaces-scroller,
+.has-no-spaces .sidebar-spaces-switcher {
+  display: none;
+}
+
+.has-no-spaces .sidebar-spaces-welcome {
+  margin: auto;
+  padding: var(--size-4-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-4);
+  text-align: center;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+/* --- The same list inside a base, in a tab or an embed -------------------------- */
+
+.bases-view[data-view-type="sidebar-space"] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.bases-embed .bases-view[data-view-type="sidebar-space"] {
+  height: 320px;
+}
+
+/* --- Confirm --------------------------------------------------------------------- */
+
+/* An alert: one question, two answers. Cancel is the way out, so no close button. */
+.modal.sidebar-spaces-confirm {
+  --dialog-width: 320px;
+  min-height: 0;
+  padding: var(--size-4-5);
+}
+
+.modal.sidebar-spaces-confirm > .modal-header-button {
+  display: none;
+}
+
+.sidebar-spaces-confirm .modal-header {
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar-spaces-confirm .modal-title {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.sidebar-spaces-confirm .modal-content {
+  margin-top: var(--size-4-1);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.sidebar-spaces-confirm-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-4);
+}
+
+/* --- Settings -------------------------------------------------------------------- */
+
+/* Desktop density: one-line rows of one height, and a single margin that the
+   headings, rows, dividers and controls all keep to. */
+:is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) {
+  --sidebar-spaces-margin: var(--size-4-3);
+}
+
+:is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-item.setting-item-heading {
+  margin-bottom: var(--size-4-2);
+  padding-inline: var(--sidebar-spaces-margin);
+}
+
+:is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-item-heading .setting-item-name {
+  font-size: var(--font-ui-small);
+}
+
+:is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-items .setting-item {
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--sidebar-spaces-margin);
+}
+
+:is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-items .setting-item::before {
+  inset-inline: var(--sidebar-spaces-margin);
+}
+
+/* A button's own padding hangs outside the margin, so its icon meets it. */
+.sidebar-spaces-spaces .setting-item-control {
+  gap: var(--size-2-1);
+  margin-inline-end: calc(-1 * var(--size-4-1));
+}
+
+/* A space opens its editor, so the whole row answers the pointer. Its tools stay
+   quiet until then. */
+.sidebar-spaces-spaces .setting-items .setting-item {
+  cursor: pointer;
+}
+
+.sidebar-spaces-spaces .setting-item-icon {
+  margin-inline-end: var(--size-4-2);
+}
+
+.sidebar-spaces-spaces .setting-item.mod-action .setting-item-name {
+  color: var(--text-normal);
+}
+
+.sidebar-spaces-spaces .setting-items .clickable-icon {
+  color: var(--text-faint);
+}
+
+@media (hover: hover) {
+  .sidebar-spaces-spaces .setting-items .setting-item:hover {
+    background: var(--background-modifier-hover);
+  }
+
+  .sidebar-spaces-spaces .setting-item:hover .clickable-icon {
+    color: var(--icon-color);
+  }
+}
+
+/* The menu's arrow ends where the toggle does. */
+.sidebar-spaces-appearance .setting-item-control .dropdown {
+  margin-inline-end: calc(-1 * var(--size-2-3));
+}
+
+/* Fingers still need the room. */
+.is-mobile :is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-items .setting-item {
+  min-height: 48px;
+}
+
+/* --- Editor ---------------------------------------------------------------------- */
+
+.sidebar-spaces-modal {
+  --dialog-width: 680px;
+  /* Held by its top edge, where the tallest dialog would start. Centred, it
+     would move under the pointer whenever its height changes. */
+  align-self: flex-start;
+  margin-top: 7.5vh;
+}
+
+/* A filter, since the dialog's own opening animation holds its opacity. */
+.sidebar-spaces-modal.is-loading {
+  filter: opacity(0);
+}
+
+.is-phone .sidebar-spaces-modal {
+  align-self: auto;
+  margin-top: 0;
+}
+
+/* A part that comes and goes, with the dialog's lower edge following it. */
+.sidebar-spaces-fold {
+  display: flow-root;
+  height: auto;
+  overflow: clip;
+  interpolate-size: allow-keywords;
+}
+
+.sidebar-spaces-fold.is-folded {
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* With the footer below it, one of the two gaps around it goes as well. */
+.sidebar-spaces-fold.is-folded:has(+ .sidebar-spaces-footer) {
+  margin-bottom: calc(-1 * var(--size-4-3));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-spaces-fold:not(.is-still) {
+    transition:
+      height 320ms cubic-bezier(0.32, 0.72, 0, 1),
+      margin-bottom 320ms cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 200ms ease-out,
+      visibility 320ms;
+  }
+}
+
+/* One field from edge to edge: the icon at its head, then the name. */
+.sidebar-spaces-identity {
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--setting-items-radius, var(--radius-l));
+  background: var(--setting-items-background, var(--background-secondary));
+  overflow: hidden;
+  transition: border-color 150ms ease-out;
+}
+
+.sidebar-spaces-identity:has(input:focus) {
+  border-color: var(--background-modifier-border-focus);
+}
+
+button.sidebar-spaces-icon-button {
+  --icon-size: 18px;
+  flex: none;
+  width: 44px;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-inline-end: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+button.sidebar-spaces-icon-button:focus-visible {
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  button.sidebar-spaces-icon-button:hover {
+    background: var(--background-modifier-hover);
+  }
+}
+
+/* The bar is the field, so the input itself has no box. */
+.sidebar-spaces-identity input[type="text"]:is(input, :hover, :focus) {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0 var(--size-4-3);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+}
+
+.sidebar-spaces-identity input::placeholder {
+  color: var(--text-faint);
+}
+
+/* The panels of the dialog, one gap apart. */
+.sidebar-spaces-kinds,
+.sidebar-spaces-embed {
+  margin-block: var(--size-4-3);
+}
+
+.sidebar-spaces-embed {
+  margin-bottom: 0;
+}
+
+.sidebar-spaces-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--size-4-3);
+}
+
+/* A card is the same surface as the rows around it. Only the chosen one has an
+   edge, drawn inside so that nothing moves. */
+button.sidebar-spaces-kind {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-3);
+  height: auto;
+  padding: var(--size-4-3);
+  border: none;
+  border-radius: var(--setting-items-radius, var(--radius-l));
+  background: var(--setting-items-background, var(--background-secondary));
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+  transition: box-shadow 150ms ease-out;
+}
+
+@media (hover: hover) {
+  button.sidebar-spaces-kind:not(.is-selected):hover {
+    box-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
+  }
+}
+
+button.sidebar-spaces-kind.is-selected {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+button.sidebar-spaces-kind:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -4px;
+}
+
+.sidebar-spaces-kind-art {
+  flex: none;
+  width: 72px;
+  height: 52px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  fill: var(--text-faint);
+}
+
+.sidebar-spaces-kind-art .is-rest {
+  opacity: 0.45;
+}
+
+.sidebar-spaces-kind-art .is-guide {
+  opacity: 0.3;
+}
+
+.sidebar-spaces-kind-art .is-lead {
+  transition: fill 150ms ease-out;
+}
+
+.is-selected > .sidebar-spaces-kind-art .is-lead {
+  fill: var(--interactive-accent);
+}
+
+.sidebar-spaces-kind-name {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+}
+
+.sidebar-spaces-kind-desc,
+.sidebar-spaces-hint {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
+  line-height: var(--line-height-tight);
+  color: var(--text-muted);
+}
+
+.sidebar-spaces-kind-desc {
+  margin-top: var(--size-2-1);
+  text-wrap: balance;
+}
+
+.sidebar-spaces-modal .sidebar-spaces-hint {
+  margin-block: var(--size-4-4) var(--size-4-3);
+}
+
+/* The base sits on a panel too, its list in line with its toolbar. */
+.sidebar-spaces-embed {
+  border-radius: var(--setting-items-radius, var(--radius-l));
+  background: var(--setting-items-background, var(--background-secondary));
+  overflow: hidden;
+}
+
+/* The room a note leaves around an embed. */
+.sidebar-spaces-embed :is(p, .internal-embed, .bases-embed) {
+  margin: 0;
+}
+
+.sidebar-spaces-embed .bases-header {
+  padding-inline: var(--size-4-2);
+}
+
+.sidebar-spaces-embed .sidebar-spaces-list.nav-files-container {
+  padding-inline: var(--size-4-2);
+}
+
+/* Short enough that only the list scrolls, not the dialog around it. */
+.sidebar-spaces-embed .bases-view[data-view-type="sidebar-space"] {
+  height: 256px;
+}
+
+/* A new space has its footer below that, so the list gives up what the dialog
+   (85vh at most) would not have room for. */
+.sidebar-spaces-fold:has(+ .sidebar-spaces-footer) .bases-view[data-view-type="sidebar-space"] {
+  height: clamp(96px, 85vh - 436px, 256px);
+}
+
+/* The row that says which folder or base. */
+.sidebar-spaces-kinds + .setting-group .setting-item {
+  align-items: center;
+  padding-block: var(--size-4-3);
+}
+
+.sidebar-spaces-kinds + .setting-group .setting-item-info {
+  margin-block: 0;
+}
+
+.sidebar-spaces-fold > .setting-group {
+  margin-top: var(--size-4-3);
+}
+
+.sidebar-spaces-modal .sidebar-spaces-footer {
+  /* In reach even when a tall .base file makes the dialog scroll. */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-block: var(--size-4-4) calc(-1 * var(--size-4-3));
+  padding: 0 0 var(--size-4-3);
+  background: var(--modal-background);
+}
+
+.sidebar-spaces-icon-option {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+/* --- Phone ------------------------------------------------------------------------
+   Obsidian's floating bar covers the foot of the pane, so the switcher goes on
+   top and the lists scroll clear of the bar. */
+
+.is-phone .sidebar-spaces-switcher {
+  order: -1;
+}
+
+.is-phone .sidebar-spaces-list.nav-files-container {
+  padding-bottom: 96px;
+}
+
+/* Bases expects to sit in a note, so its popups open on the layer below
+   dialogs. Next to ours they share the dialog's layer, and being later in the
+   page puts them on top; their own suggestions and menus stay above them. */
+.sidebar-spaces-dialog ~ .bases-toolbar-menu,
+.sidebar-spaces-dialog ~ .hover-popover,
+.sidebar-spaces-dialog ~ .tooltip.bases-filter-query-message {
+  z-index: var(--layer-modal);
+}
+
+/* A space's own base has one view, so the toolbar's view switcher and its
+   filters for all views have nothing to add. */
+.is-own-base .sidebar-spaces-embed .bases-toolbar-views-menu,
+.is-own-base ~ .bases-toolbar-menu .bases-toolbar-section:first-child:has(+ .bases-toolbar-section .bases-query-container) {
+  display: none;
+}

@@ -1,0 +1,100 @@
+/* Everything the plugin takes from Obsidian that is not in its public API, in
+   one place. Each has a fallback, so losing one costs a nicety, not the list. */
+import type { App, MarkdownPostProcessorContext, TAbstractFile, TFile, TFolder } from "obsidian";
+
+interface Draggable {
+	type: string;
+	file?: TAbstractFile;
+	files?: TAbstractFile[];
+}
+
+interface DropResult {
+	action?: string;
+	dropEffect: "move";
+	hoverEl?: HTMLElement;
+	hoverClass?: string;
+}
+
+interface DragManager {
+	onDragStart(evt: DragEvent, source: Draggable): void;
+	dragFile(evt: DragEvent, file: TFile): Draggable;
+	dragFolder(evt: DragEvent, folder: TFolder): Draggable;
+	updateSource(els: HTMLElement[], cls: string): void;
+	handleDrop(
+		el: HTMLElement,
+		handler: (evt: DragEvent, source: Draggable | null, hovering: boolean) => DropResult | undefined,
+		acceptOutside?: boolean,
+	): void;
+}
+
+interface Internals {
+	dragManager?: DragManager;
+	viewRegistry?: { isExtensionRegistered?(extension: string): boolean };
+	vault: { getConfig?(key: string): unknown };
+}
+
+const inside = (app: App) => app as unknown as Internals;
+
+export const dragManager = (app: App) => inside(app).dragManager;
+
+/* Whether the File Explorer would list it: files Obsidian cannot open are
+   hidden unless "Detect all file extensions" is on. */
+export function isListed(app: App, file: TFile): boolean {
+	const { viewRegistry, vault } = inside(app);
+	return (viewRegistry?.isExtensionRegistered?.(file.extension) ?? true) || !!vault.getConfig?.("showUnsupportedFiles");
+}
+
+/* --- a base drawn from text ----------------------------------------------- */
+
+/* Bases saves a base in a code block by rewriting the note around it. A block
+   drawn by the plugin is in no note, so Obsidian drops the edit. These two put
+   the block in a "note" of its own, whose every change goes to `save`. */
+interface Block {
+	text: string;
+	save(source: string): void;
+	/* The way Bases saves, once the block is drawn. */
+	replaceCode?(source: string): void;
+	/* Set while `reachesBlock` sends a save of its own. */
+	probe?: (text: string) => void;
+}
+
+interface BlockContext extends MarkdownPostProcessorContext {
+	replace?(text: string): void;
+	replaceCode?(source: string): void;
+}
+
+const blocks = new WeakMap<HTMLElement, Block>();
+
+export function holdBlock(el: HTMLElement, text: string, save: (source: string) => void): Block {
+	const block: Block = { text, save };
+	blocks.set(el, block);
+	return block;
+}
+
+/* Whether edits still arrive: sends the block, unchanged, the way Bases would
+   and sees if it comes back whole. If not, edits would be lost in silence. */
+export function reachesBlock(block: Block, source: string): boolean {
+	let arrived = false;
+	block.probe = (text) => (arrived = text === block.text);
+	try {
+		block.replaceCode?.(source);
+	} catch {
+		arrived = false;
+	}
+	delete block.probe;
+	return arrived;
+}
+
+/* A post processor that has to run before the one of Bases. */
+export function catchBlockEdits(el: HTMLElement, context: MarkdownPostProcessorContext): void {
+	const block = blocks.get(el);
+	const inner = context as BlockContext;
+	if (!block) return;
+	block.replaceCode = (source) => inner.replaceCode?.(source);
+	inner.getSectionInfo = () => ({ text: block.text, lineStart: 0, lineEnd: block.text.split("\n").length - 1 });
+	inner.replace = (text) => {
+		if (block.probe) return block.probe(text);
+		block.text = text;
+		block.save(text.slice(text.indexOf("\n") + 1, text.lastIndexOf("\n")));
+	};
+}
