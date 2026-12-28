@@ -500,7 +500,13 @@ export class SpaceList extends Component {
 			if (id !== over) {
 				over = id;
 				window.clearTimeout(timer);
-				if (id) timer = window.setTimeout(() => over === id && !this.toggled.has(id) && this.toggle(id), EXPAND_ON_DRAG_MS);
+				if (id) {
+					timer = window.setTimeout(() => {
+						/* Forgotten once used, so a later drag can open it again. */
+						over = null;
+						if (!this.toggled.has(id)) this.toggle(id);
+					}, EXPAND_ON_DRAG_MS);
+				}
 			}
 			const moves = files.filter((f) => f.parent !== target && f !== target && !`${target.path}/`.startsWith(`${f.path}/`));
 			if (!moves.length) return;

@@ -44,6 +44,11 @@ class Pane extends Component {
 		};
 		this.registerDomEvent(this.titleEl, "click", menu);
 		this.registerDomEvent(this.titleEl, "contextmenu", menu);
+		this.registerDomEvent(this.titleEl, "keydown", (evt) => {
+			if (evt.key !== "Enter" && evt.key !== " ") return;
+			evt.preventDefault();
+			this.view.showSpaceMenu(this.titleEl, this.space);
+		});
 		this.register(() => this.el.remove());
 	}
 
@@ -55,6 +60,11 @@ class Pane extends Component {
 			this.shown = shown;
 			this.reload();
 		}
+	}
+
+	/* The Tab key stops only in the space in sight, not in those beside it. */
+	setCurrent(current: boolean): void {
+		this.titleEl.tabIndex = this.list.scrollEl.tabIndex = current ? 0 : -1;
 	}
 
 	isBase(path: string): boolean {
@@ -115,6 +125,7 @@ export class SpacesView extends ItemView {
 		/* Obsidian's class for its floating glass; it does nothing on a desktop. */
 		this.switcher = contentEl.createDiv("sidebar-spaces-bar mod-raised").createDiv({ cls: "sidebar-spaces-switcher", attr: { role: "tablist" } });
 
+		this.registerDomEvent(this.switcher, "keydown", (evt) => this.onSwitcherKey(evt));
 		this.registerDomEvent(this.scroller, "scroll", () => this.follow(), { passive: true });
 		this.registerDomEvent(this.scroller, "scrollend", () => {
 			/* A closed sidebar has no width, and so no place to read. */
@@ -127,14 +138,10 @@ export class SpacesView extends ItemView {
 		this.register(() => resizer.disconnect());
 		this.guardDrawer();
 
-		this.registerEvent(
-			this.app.vault.on("modify", (file) => {
-				for (const pane of this.panes.values()) if (pane.isBase(file.path)) pane.reload();
-			}),
-		);
 		const reloadIfBase = (file: { path: string }) => {
 			for (const pane of this.panes.values()) if (pane.isBase(file.path)) pane.reload();
 		};
+		this.registerEvent(this.app.vault.on("modify", reloadIfBase));
 		this.registerEvent(this.app.vault.on("create", reloadIfBase));
 		this.registerEvent(this.app.vault.on("delete", reloadIfBase));
 		this.sync();
@@ -187,7 +194,7 @@ export class SpacesView extends ItemView {
 		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
 	}
 
-	showSpaceMenu(evt: MouseEvent, space: Space): void {
+	showSpaceMenu(at: MouseEvent | HTMLElement, space: Space): void {
 		const menu = new Menu();
 		const add = (section: string, title: string, icon: string, run: () => void) =>
 			menu.addItem((item) => item.setSection(section).setTitle(title).setIcon(icon).onClick(run));
@@ -201,7 +208,9 @@ export class SpacesView extends ItemView {
 			add("action", "New folder", "lucide-folder-plus", () => void list.createFolder(source));
 		}
 		add("new", "New space", "lucide-plus", () => this.plugin.promptNewSpace());
-		menu.showAtMouseEvent(evt);
+		if ("clientX" in at) return void menu.showAtMouseEvent(at);
+		const { left, bottom } = at.getBoundingClientRect();
+		menu.showAtPosition({ x: left, y: bottom }, at.doc);
 	}
 
 	private index(): number {
@@ -238,10 +247,29 @@ export class SpacesView extends ItemView {
 			switcher.scrollLeft = tabs[0].offsetLeft + position * step - (switcher.clientWidth - tabs[0].offsetWidth) / 2;
 		}
 		switcher.setCssProps({ "--sidebar-spaces-at": String(position) });
+		/* A swipe calls this all the way; the rest changes once per space. Tabs just
+		   made have no stop yet, so they always get theirs. */
+		if (tabs[active]?.tabIndex === 0) return;
 		tabs.forEach((el, i) => {
 			el.toggleClass("is-active", i === active);
 			el.setAttr("aria-selected", i === active);
+			el.tabIndex = i === active ? 0 : -1;
 		});
+		this.plugin.settings.spaces.forEach((space, i) => this.panes.get(space.id)?.setCurrent(i === active));
+	}
+
+	/* As tabs work elsewhere: Tab reaches the current one, arrows go on from there. */
+	private onSwitcherKey(evt: KeyboardEvent): void {
+		const tabs = [...this.switcher.querySelectorAll<HTMLElement>(".sidebar-spaces-tab")];
+		const at = tabs.indexOf(evt.target as HTMLElement);
+		if (at < 0) return;
+		const onward = this.rtl() ? -1 : 1;
+		const to = { ArrowRight: at + onward, ArrowLeft: at - onward, Home: 0, End: tabs.length - 1, Enter: at, " ": at }[evt.key];
+		if (to === undefined) return;
+		evt.preventDefault();
+		if (!tabs[to]) return;
+		tabs[to].focus({ preventScroll: true });
+		this.goTo(this.plugin.settings.spaces[to].id);
 	}
 
 	private renderSwitcher(): void {

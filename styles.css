@@ -146,6 +146,15 @@
   }
 }
 
+/* Seen only when the keyboard got there. */
+.sidebar-spaces-title:focus-visible,
+.sidebar-spaces-tab.clickable-icon:focus-visible {
+  opacity: 1;
+  outline: none;
+  border-radius: var(--radius-s);
+  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
 /* --- The list --------------------------------------------------------------- */
 
 .sidebar-spaces-list {

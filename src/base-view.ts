@@ -95,7 +95,7 @@ interface BaseConfig {
 }
 
 /* Where a base is: in a .base file, or, without a path, in `base` itself. */
-export type BaseSource = Pick<Space, "path" | "base">;
+type BaseSource = Pick<Space, "path" | "base">;
 
 async function readBase(app: App, { path, base }: BaseSource): Promise<BaseConfig | null> {
 	const file = path ? app.vault.getFileByPath(path) : null;

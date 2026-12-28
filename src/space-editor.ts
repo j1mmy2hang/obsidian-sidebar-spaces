@@ -123,7 +123,7 @@ class SourceEditor extends Component {
 	}
 }
 
-export class SpaceEditor extends Component {
+class SpaceEditor extends Component {
 	ready: Promise<void> = Promise.resolve();
 
 	constructor(
@@ -137,7 +137,6 @@ export class SpaceEditor extends Component {
 	onload(): void {
 		const { plugin, el, space } = this;
 		const update: Update = (change) => plugin.updateSpace(space, change);
-		el.addClass("sidebar-spaces-editor");
 		new IdentityField(plugin.app, el, space, {
 			onIcon: (icon) => update({ icon }),
 			onName: (name) => name.trim() && update({ name: name.trim() }),

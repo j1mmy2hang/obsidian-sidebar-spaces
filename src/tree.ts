@@ -57,15 +57,21 @@ function folderRows(top: TFolder, toggled: ReadonlySet<string>, isListed: (file:
 
 function groupRows(groups: Group[], toggled: ReadonlySet<string>): Row[] {
 	const rows: Row[] = [];
+	const seen = new Map<string | null, number>();
 	for (const { label, items } of groups) {
+		/* Two groups can read the same, such as [[A|X]] and [[X]]. The list tells
+		   rows apart by id, so every one after the first is numbered. */
+		const nth = (seen.get(label) ?? 0) + 1;
+		seen.set(label, nth);
+		const key = `${label ?? ""}${nth > 1 ? `\n${nth}` : ""}`;
 		if (label !== null) {
-			const id = headingId(label);
+			const id = headingId(key);
 			const open = !toggled.has(id);
 			rows.push({ kind: "heading", id, depth: 0, open, label });
 			if (!open) continue;
 		}
 		const depth = label === null ? 0 : 1;
-		for (const item of items) rows.push({ kind: "file", id: `file:${label ?? ""}:${item.file.path}`, depth, item });
+		for (const item of items) rows.push({ kind: "file", id: `file:${key}:${item.file.path}`, depth, item });
 	}
 	return rows;
 }

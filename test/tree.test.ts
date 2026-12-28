@@ -48,3 +48,15 @@ test("a base keeps its own order and groups, and groups fold", () => {
 	];
 	assert.deepEqual(show(buildRows({ kind: "base", groups }, new Set([headingId("Two")]), all)), ["One: 1", " x", "Two"]);
 });
+
+test("groups that read the same stay apart, and fold on their own", () => {
+	const item = (title: string): any => ({ file: { path: title }, title, detail: "" });
+	const groups = [
+		{ label: "Other", items: [item("x")] },
+		{ label: "Other", items: [item("x"), item("y")] },
+	];
+	const rows = buildRows({ kind: "base", groups }, new Set(), all);
+	assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
+	assert.equal(rows[0].id, headingId("Other"));
+	assert.deepEqual(show(buildRows({ kind: "base", groups }, new Set([rows[2].id]), all)), ["Other", " x", "Other"]);
+});

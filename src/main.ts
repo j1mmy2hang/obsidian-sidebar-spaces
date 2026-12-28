@@ -1,8 +1,8 @@
 import { Notice, Plugin } from "obsidian";
+import type { Modal } from "obsidian";
 import { BASES_VIEW_TYPE, EMPTY_BASE, SpaceBasesView } from "./base-view.ts";
 import { catchBlockEdits } from "./internals.ts";
 import { SpacesSettingTab } from "./settings.ts";
-import type { Modal } from "obsidian";
 import { ConfirmModal, NewSpaceModal, SpaceModal } from "./space-editor.ts";
 import { HOVER_SOURCE } from "./space-list.ts";
 import { foldsKey, SpacesView, VIEW_TYPE } from "./spaces-view.ts";
