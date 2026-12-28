@@ -8,6 +8,12 @@
   overflow: hidden;
 }
 
+/* No line of text ends on a word by itself. Only the style of wrapping, so a
+   name kept to one line stays on it. */
+:is(.sidebar-spaces, .sidebar-spaces-modal, .sidebar-spaces-confirm, .sidebar-spaces-picker, .sidebar-spaces-spaces, .sidebar-spaces-appearance) {
+  text-wrap-style: pretty;
+}
+
 /* --- The swipe --------------------------------------------------------------
    Scroll snapping is the whole gesture. scroll-snap-stop keeps a hard flick from
    flying past a space, and overscroll-behavior keeps a swipe at either end from
@@ -318,6 +324,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Obsidian centres a title on a phone. */
+.is-phone .sidebar-spaces-confirm .modal-content {
+  text-align: center;
+}
+
 .sidebar-spaces-confirm-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -394,6 +405,53 @@
 /* Fingers still need the room. */
 .is-mobile :is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) .setting-items .setting-item {
   min-height: 48px;
+}
+
+/* A phone's panels have rounder corners, so what is in them stands further in. */
+.is-phone :is(.sidebar-spaces-spaces, .sidebar-spaces-appearance) {
+  --sidebar-spaces-margin: var(--size-4-5);
+}
+
+/* Obsidian puts a menu on a line of its own there. Two words fit beside it. */
+.is-phone .modal .sidebar-spaces-appearance.setting-group .setting-items .setting-item.setting-item {
+  flex-direction: row;
+  align-items: center;
+}
+
+.is-phone .modal .sidebar-spaces-appearance.setting-group .setting-items .setting-item.setting-item .setting-item-info {
+  align-self: center;
+}
+
+.is-phone .modal .sidebar-spaces-appearance.setting-group .setting-items .setting-item.setting-item .setting-item-control,
+.is-phone .modal .sidebar-spaces-appearance .setting-item-control .dropdown {
+  flex: none;
+  width: auto;
+}
+
+/* The value and its arrows, as iOS has it: a button would fill the row. */
+.is-phone .modal .sidebar-spaces-appearance .setting-item-control .dropdown {
+  max-width: none;
+  margin-inline-end: calc(-1 * var(--size-4-3));
+  color: var(--text-muted);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Delete and drag are side by side, so each gets a finger's width. */
+.is-phone .modal .sidebar-spaces-spaces .setting-items .setting-item-control {
+  gap: 0;
+  margin-inline-end: -13px;
+}
+
+.is-phone .modal .sidebar-spaces-spaces .setting-items .setting-item-control .clickable-icon {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.is-phone .sidebar-spaces-spaces .setting-item-icon {
+  margin-inline-end: 0;
 }
 
 /* --- Editor ---------------------------------------------------------------------- */
@@ -798,14 +856,36 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   display: none;
 }
 
+/* When the dialog scrolls, nothing shows through or under the button. */
 .is-phone .modal.sidebar-spaces-modal .modal-content .setting-item.sidebar-spaces-footer {
-  padding-top: 0;
+  bottom: calc(-1 * var(--size-4-4));
+  margin-bottom: calc(-1 * var(--size-4-4));
+  padding: 0 0 var(--size-4-4);
   border: none;
+  background: var(--modal-background);
 }
 
 /* What the parts around it leave of the screen, so the dialog need not scroll. */
 .is-phone .sidebar-spaces-fold:has(+ .sidebar-spaces-footer) .bases-view[data-view-type="sidebar-space"] {
   height: clamp(148px, 100vh - var(--safe-area-inset-top) - var(--safe-area-inset-bottom) - 560px, 256px);
+}
+
+/* A picker's list runs on behind the keyboard and the search field over it. With
+   no room left for them, its last rows are hidden and it has nothing to scroll. */
+.is-phone .prompt.sidebar-spaces-picker .prompt-results {
+  flex: 1;
+  min-height: 0;
+}
+
+.is-phone .prompt.sidebar-spaces-picker.mod-native-search .prompt-results {
+  padding-bottom: calc(max(var(--keyboard-height), var(--safe-area-inset-bottom)) + 80px);
+}
+
+/* The dialog makes way for the keyboard, so "Create" stays in reach. In a window
+   of its own, Obsidian already ends the page there. */
+body.is-phone:not(.is-native-sheet, .is-sidebar-web-view) .modal.sidebar-spaces-modal {
+  max-height: calc(100vh - var(--safe-area-inset-top) - max(var(--keyboard-height), var(--safe-area-inset-bottom)));
+  margin-bottom: var(--keyboard-height);
 }
 
 /* Setting up a base needs only its filters, sorting and grouping. */

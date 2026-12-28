@@ -421,9 +421,13 @@ export class ConfirmModal extends Modal {
 	}
 }
 
-/* An iPhone draws a plain picker as a native list, which does not scroll when it
-   opens over a dialog. A picker that draws its own rows stays in the page. */
+/* An iPhone draws a plain picker as a native list. One that draws its own rows
+   stays in the page, where styles.css keeps its end clear of the keyboard. */
 abstract class Picker<T> extends FuzzySuggestModal<T> {
+	constructor(app: App) {
+		super(app);
+		this.modalEl.addClass("sidebar-spaces-picker");
+	}
 	renderSuggestion(match: FuzzyMatch<T>, el: HTMLElement): void {
 		super.renderSuggestion(match, el);
 	}
