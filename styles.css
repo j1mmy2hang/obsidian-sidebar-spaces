@@ -107,8 +107,12 @@
   padding-top: var(--size-4-4);
 }
 
-.sidebar-spaces-switcher {
+.sidebar-spaces-bar {
   flex: none;
+}
+
+.sidebar-spaces-switcher {
+  position: relative;
   display: flex;
   justify-content: safe center;
   gap: var(--size-2-1);
@@ -252,7 +256,7 @@
 }
 
 .has-no-spaces .sidebar-spaces-scroller,
-.has-no-spaces .sidebar-spaces-switcher {
+.has-no-spaces .sidebar-spaces-bar {
   display: none;
 }
 
@@ -659,16 +663,154 @@ button.sidebar-spaces-kind:focus-visible {
   gap: var(--size-4-2);
 }
 
-/* --- Phone ------------------------------------------------------------------------
-   Obsidian's floating bar covers the foot of the pane, so the switcher goes on
-   top and the lists scroll clear of the bar. */
+/* --- Phone ------------------------------------------------------------------------ */
 
-.is-phone .sidebar-spaces-switcher {
-  order: -1;
+/* Everything in the drawer starts where the vault's name does. An iPhone draws
+   that name itself, a little further out. */
+.is-phone .sidebar-spaces {
+  --sidebar-spaces-edge: 32px;
+  /* Where the buttons under the switcher start and end. */
+  --sidebar-spaces-bar-edge: var(--size-4-3);
 }
 
-.is-phone .sidebar-spaces-list.nav-files-container {
-  padding-bottom: 96px;
+.has-native-chrome.is-phone .sidebar-spaces {
+  --sidebar-spaces-edge: 28px;
+  --sidebar-spaces-bar-edge: 28px;
+}
+
+.is-phone .sidebar-spaces-title {
+  padding-inline: var(--sidebar-spaces-edge);
+  font-size: var(--font-ui-medium);
+}
+
+/* The switcher is a bar of glass over the foot of the list, like the buttons
+   below it. Its own glass comes from Obsidian. */
+.is-phone .sidebar-spaces.view-content {
+  --sidebar-spaces-bar: 44px;
+  container-type: inline-size;
+}
+
+.is-phone .sidebar-spaces-bar {
+  position: relative;
+  /* Over the fade that Obsidian draws across the foot of the drawer. */
+  z-index: 1;
+  align-self: center;
+  /* At most as wide as the buttons below; more spaces than that scroll. */
+  max-width: calc(100% - 2 * var(--sidebar-spaces-bar-edge));
+  height: var(--sidebar-spaces-bar);
+  margin: calc(-1 * var(--sidebar-spaces-bar)) 0 var(--size-4-2);
+  border-radius: var(--sidebar-spaces-bar);
+}
+
+.is-tablet .sidebar-spaces-bar {
+  --raised: none;
+}
+
+/* Obsidian gives every file list room for its floating bar. Here the pane has
+   that room already, and the list needs only what the switcher covers. */
+body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-spaces"] .sidebar-spaces .sidebar-spaces-pane .sidebar-spaces-list.nav-files-container {
+  padding-inline: calc(var(--sidebar-spaces-edge) - var(--size-4-2));
+  padding-bottom: calc(var(--sidebar-spaces-bar) + var(--size-4-6));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px calc(100% - 64px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px calc(100% - 64px), transparent);
+}
+
+.is-phone .sidebar-spaces-switcher {
+  /* As wide as there is room for, up to a comfortable width. */
+  --sidebar-spaces-tab: clamp(44px, (100cqw - 2 * var(--sidebar-spaces-bar-edge) - 9px) / var(--spaces), 60px);
+  justify-content: flex-start;
+  gap: 0;
+  height: 100%;
+  padding: var(--size-4-1);
+  border-radius: inherit;
+}
+
+.is-phone .sidebar-spaces-tab.clickable-icon {
+  --icon-size: var(--icon-l);
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-spaces-tab);
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  opacity: 0.7;
+}
+
+.is-phone .sidebar-spaces-tab.clickable-icon.is-active {
+  opacity: 1;
+}
+
+/* The capsule behind the current space. It goes where the swipe goes, and
+   stretches a little on the way. */
+.is-phone .sidebar-spaces-switcher::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--size-4-1);
+  inset-inline-start: var(--size-4-1);
+  width: var(--sidebar-spaces-tab);
+  border-radius: var(--sidebar-spaces-bar);
+  background: var(--background-modifier-hover);
+  box-shadow: inset 0 0 0 0.5px var(--background-modifier-border);
+  transform: translateX(calc(var(--sidebar-spaces-at, 0) * var(--sidebar-spaces-tab))) scaleX(calc(1 + 0.2 * pow(sin(var(--sidebar-spaces-at, 0) * 180deg), 2)));
+}
+
+.is-phone .sidebar-spaces-switcher:dir(rtl)::before {
+  transform: translateX(calc(-1 * var(--sidebar-spaces-at, 0) * var(--sidebar-spaces-tab)));
+}
+
+/* The dialog's parts are a column there, and would give up height to fit. */
+.is-phone .sidebar-spaces-modal .modal-content > * {
+  flex: none;
+}
+
+.is-phone .sidebar-spaces-identity {
+  height: var(--touch-size-m);
+}
+
+/* Two cards are too much for the width: one switch with two halves. */
+.is-phone .sidebar-spaces-kinds {
+  gap: 0;
+  padding: var(--size-4-1);
+  border-radius: var(--touch-size-m);
+  background: var(--setting-items-background, var(--background-secondary));
+}
+
+.is-phone button.sidebar-spaces-kind {
+  justify-content: center;
+  height: 36px;
+  padding: 0;
+  border-radius: 36px;
+  corner-shape: round;
+  background: transparent;
+}
+
+.is-phone button.sidebar-spaces-kind.is-selected {
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+}
+
+.is-phone .sidebar-spaces-kind:not(.is-selected) .sidebar-spaces-kind-name {
+  color: var(--text-muted);
+}
+
+.is-phone :is(.sidebar-spaces-kind-art, .sidebar-spaces-kind-desc) {
+  display: none;
+}
+
+.is-phone .modal.sidebar-spaces-modal .modal-content .setting-item.sidebar-spaces-footer {
+  padding-top: 0;
+  border: none;
+}
+
+/* What the parts around it leave of the screen, so the dialog need not scroll. */
+.is-phone .sidebar-spaces-fold:has(+ .sidebar-spaces-footer) .bases-view[data-view-type="sidebar-space"] {
+  height: clamp(148px, 100vh - var(--safe-area-inset-top) - var(--safe-area-inset-bottom) - 560px, 256px);
+}
+
+/* Setting up a base needs only its filters, sorting and grouping. */
+.is-mobile .sidebar-spaces-embed :is(.bases-toolbar-search, .bases-toolbar-new-item-menu) {
+  display: none;
 }
 
 /* Bases expects to sit in a note, so its popups open on the layer below

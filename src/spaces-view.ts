@@ -112,9 +112,10 @@ export class SpacesView extends ItemView {
 		this.welcome
 			.createEl("button", { text: "Create a space", cls: "mod-cta" })
 			.addEventListener("click", () => this.plugin.promptNewSpace());
-		this.switcher = contentEl.createDiv({ cls: "sidebar-spaces-switcher", attr: { role: "tablist" } });
+		/* Obsidian's class for its floating glass; it does nothing on a desktop. */
+		this.switcher = contentEl.createDiv("sidebar-spaces-bar mod-raised").createDiv({ cls: "sidebar-spaces-switcher", attr: { role: "tablist" } });
 
-		this.registerDomEvent(this.scroller, "scroll", () => this.light(this.indexAt()), { passive: true });
+		this.registerDomEvent(this.scroller, "scroll", () => this.follow(), { passive: true });
 		this.registerDomEvent(this.scroller, "scrollend", () => {
 			/* A closed sidebar has no width, and so no place to read. */
 			if (this.scroller.clientWidth) this.remember(this.indexAt());
@@ -180,7 +181,7 @@ export class SpacesView extends ItemView {
 		/* Where it is going counts at once, so a resize or a new space on the
 		   way cannot send it back. The switcher follows the scroll. */
 		this.remember(i);
-		if (!this.scroller.clientWidth) return this.light(i);
+		if (!this.scroller.clientWidth) return this.light(i, i);
 		const { win } = this.scroller;
 		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
@@ -209,11 +210,17 @@ export class SpacesView extends ItemView {
 
 	private rtl = () => getComputedStyle(this.scroller).direction === "rtl";
 	private offset = (i: number) => i * this.scroller.clientWidth * (this.rtl() ? -1 : 1);
-	private indexAt = () => Math.round(Math.abs(this.scroller.scrollLeft) / Math.max(1, this.scroller.clientWidth));
+	/* Where the scroller is, counted in spaces: 1.5 is halfway from the second to the third. */
+	private position = () => Math.abs(this.scroller.scrollLeft) / Math.max(1, this.scroller.clientWidth);
+	private indexAt = () => Math.round(this.position());
 
 	private hold(): void {
 		if (this.scroller.clientWidth) this.scroller.scrollLeft = this.offset(this.index());
-		this.light(this.index());
+		this.light(this.index(), this.index());
+	}
+
+	private follow(): void {
+		this.light(this.indexAt(), this.position());
 	}
 
 	private remember(i: number): void {
@@ -221,8 +228,17 @@ export class SpacesView extends ItemView {
 		if (id && id !== this.current) this.app.saveLocalStorage(CURRENT_KEY, (this.current = id));
 	}
 
-	private light(active: number): void {
-		this.switcher.querySelectorAll(".sidebar-spaces-tab").forEach((el, i) => {
+	/* The phone's capsule moves with the swipe, so it goes by the exact position.
+	   So does a switcher with more spaces than fit, to keep the current in sight. */
+	private light(active: number, position: number): void {
+		const { switcher } = this;
+		const tabs = switcher.querySelectorAll<HTMLElement>(".sidebar-spaces-tab");
+		if (switcher.scrollWidth > switcher.clientWidth && tabs.length > 1) {
+			const step = tabs[1].offsetLeft - tabs[0].offsetLeft;
+			switcher.scrollLeft = tabs[0].offsetLeft + position * step - (switcher.clientWidth - tabs[0].offsetWidth) / 2;
+		}
+		switcher.setCssProps({ "--sidebar-spaces-at": String(position) });
+		tabs.forEach((el, i) => {
 			el.toggleClass("is-active", i === active);
 			el.setAttr("aria-selected", i === active);
 		});

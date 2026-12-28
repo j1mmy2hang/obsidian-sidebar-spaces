@@ -1,6 +1,6 @@
 /* Editing one space: its name and icon, and the folder or base it shows. A base
    comes with the real Bases toolbar on it. Settings and the sidebar's "Edit space" both open this. */
-import { ButtonComponent, Component, FuzzySuggestModal, getIconIds, MarkdownRenderer, Modal, Setting, setIcon, TFile, TFolder } from "obsidian";
+import { ButtonComponent, Component, FuzzySuggestModal, getIconIds, MarkdownRenderer, Modal, Platform, Setting, setIcon, TFile, TFolder } from "obsidian";
 import type { App, FuzzyMatch } from "obsidian";
 import { EMPTY_BASE, renderEditable, viewNames } from "./base-view.ts";
 import type SidebarSpacesPlugin from "./main.ts";
@@ -389,10 +389,11 @@ export class NewSpaceModal extends Modal {
 		this.nameEl = identity.nameEl;
 	}
 
-	/* Once open, a dialog focuses its first control, which is the icon. */
+	/* Once open, a dialog focuses its first control, which is the icon. On a
+	   phone the keyboard would cover the choice, and the name follows from it. */
 	open(): void {
 		super.open();
-		this.nameEl?.focus();
+		if (!Platform.isPhone) this.nameEl?.focus();
 	}
 
 	onClose(): void {
@@ -420,7 +421,15 @@ export class ConfirmModal extends Modal {
 	}
 }
 
-class FolderPicker extends FuzzySuggestModal<TFolder> {
+/* An iPhone draws a plain picker as a native list, which does not scroll when it
+   opens over a dialog. A picker that draws its own rows stays in the page. */
+abstract class Picker<T> extends FuzzySuggestModal<T> {
+	renderSuggestion(match: FuzzyMatch<T>, el: HTMLElement): void {
+		super.renderSuggestion(match, el);
+	}
+}
+
+class FolderPicker extends Picker<TFolder> {
 	constructor(
 		app: App,
 		private onPick: (folder: TFolder) => unknown,
@@ -439,7 +448,7 @@ class FolderPicker extends FuzzySuggestModal<TFolder> {
 	}
 }
 
-class BasePicker extends FuzzySuggestModal<TFile> {
+class BasePicker extends Picker<TFile> {
 	constructor(
 		app: App,
 		private onPick: (file: TFile) => unknown,
@@ -459,7 +468,7 @@ class BasePicker extends FuzzySuggestModal<TFile> {
 	}
 }
 
-class IconPicker extends FuzzySuggestModal<string> {
+class IconPicker extends Picker<string> {
 	constructor(
 		app: App,
 		private onPick: (icon: string) => unknown,
