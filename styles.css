@@ -904,24 +904,22 @@ button.sidebar-spaces-kind:focus-visible {
   color: var(--text-faint);
 }
 
-/* The tick shows faintly where a click would put it. */
 .sidebar-spaces-pick-tick {
   margin-inline-start: auto;
   opacity: 0;
 }
 
-.sidebar-spaces-pick:is(.is-highlighted, .is-picked) > .sidebar-spaces-pick-tick {
+.sidebar-spaces-pick.is-picked > .sidebar-spaces-pick-tick {
   opacity: 1;
+  color: var(--interactive-accent);
 }
 
+/* With a mouse, a faint tick shows where a click would put it. On mobile it
+   would look half chosen, so there a tick only ever means chosen. */
 @media (hover: hover) {
-  .sidebar-spaces-pick:hover > .sidebar-spaces-pick-tick {
+  body:not(.is-mobile) .sidebar-spaces-pick:is(:hover, .is-highlighted):not(.is-picked) > .sidebar-spaces-pick-tick {
     opacity: 1;
   }
-}
-
-.sidebar-spaces-pick.is-picked > .sidebar-spaces-pick-tick {
-  color: var(--interactive-accent);
 }
 
 /* Obsidian pads every button on a tablet, which would squeeze these two. */
@@ -1041,6 +1039,17 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
 /* The dialog's parts are a column there, and would give up height to fit. */
 .is-phone .sidebar-spaces-modal .modal-content > * {
   flex: none;
+}
+
+/* In a column, a part is at least as tall as its contents until told otherwise,
+   and would open and close in one jump. */
+.is-phone .sidebar-spaces-modal .sidebar-spaces-fold {
+  min-height: 0;
+}
+
+/* Two buttons go one above the other when they do not fit side by side. */
+.is-phone .sidebar-spaces-kinds + .setting-group .setting-item-control {
+  flex-wrap: wrap;
 }
 
 .is-phone .sidebar-spaces-identity {

@@ -21,6 +21,8 @@ export class PickList {
 	private all: Option[];
 	private shown: { path: string; el: HTMLElement }[] = [];
 	private at = -1;
+	private rowEls = new Map<string, HTMLElement>();
+	private emptyEl = createDiv({ cls: "sidebar-spaces-empty", text: "Nothing found." });
 
 	constructor(
 		private app: App,
@@ -37,20 +39,20 @@ export class PickList {
 		this.inputEl = searchEl.createEl("input", {
 			type: "text",
 			placeholder: "Search notes and folders",
-			attr: { spellcheck: "false" },
+			/* Corrections would spoil a search, and their bar resizes the keyboard. */
+			attr: { spellcheck: "false", autocorrect: "off", autocapitalize: "off", autocomplete: "off" },
 		});
 		this.countEl = searchEl.createSpan("sidebar-spaces-picks-count");
 		this.listEl = panelEl.createDiv({ cls: "sidebar-spaces-picks-list", attr: { role: "listbox", "aria-multiselectable": "true" } });
 		/* A phone's keyboard leaves half the dialog, so the search goes to its top.
-		   Again on typing, as the keyboard comes up a while after the focus. */
-		const makeRoom = () => {
-			if (Platform.isPhone) panelEl.scrollIntoView({ block: "start" });
-		};
-		this.inputEl.addEventListener("focus", makeRoom);
-		this.inputEl.addEventListener("input", () => {
-			this.search();
-			makeRoom();
+		   Only when the dialog changes size, so it holds still while one types. */
+		const resizer = new ResizeObserver(() => panelEl.scrollIntoView({ block: "start" }));
+		this.inputEl.addEventListener("focus", () => {
+			const dialogEl = el.closest(".modal-content");
+			if (Platform.isPhone && dialogEl) resizer.observe(dialogEl);
 		});
+		this.inputEl.addEventListener("blur", () => resizer.disconnect());
+		this.inputEl.addEventListener("input", () => this.search());
 		this.inputEl.addEventListener("keydown", (evt) => this.onKey(evt));
 		/* The search keeps the focus, so typing can go on after a click. */
 		this.listEl.addEventListener("mousedown", (evt) => evt.preventDefault());
@@ -62,19 +64,25 @@ export class PickList {
 	private search(): void {
 		const query = this.inputEl.value.trim();
 		const options = query ? this.matches(query) : this.resting();
-		this.listEl.empty();
+		this.highlight(-1);
+		this.shown = options.map((option) => ({ path: option.path, el: this.rowFor(option) }));
+		this.listEl.replaceChildren(...(options.length ? this.shown.map(({ el }) => el) : [this.emptyEl]));
 		this.listEl.scrollTop = 0;
-		this.shown = options.map((option) => {
-			const { path } = option;
-			const el = this.listEl.createDiv({ cls: "sidebar-spaces-pick", attr: { role: "option" } });
-			drawOption(el, option);
-			setIcon(el.createSpan("sidebar-spaces-pick-tick"), "lucide-check");
-			el.addEventListener("click", () => this.toggle(path));
-			return { path, el };
-		});
-		if (!options.length) this.listEl.createDiv({ cls: "sidebar-spaces-empty", text: "Nothing found." });
-		this.highlight(query && options.length ? 0 : -1);
+		if (query) this.highlight(0);
 		this.tick();
+	}
+
+	/* A row is made once and used again, so typing does not draw it anew. */
+	private rowFor(option: Option): HTMLElement {
+		const { path } = option;
+		let el = this.rowEls.get(path);
+		if (el) return el;
+		el = createDiv({ cls: "sidebar-spaces-pick", attr: { role: "option" } });
+		drawOption(el, option);
+		setIcon(el.createSpan("sidebar-spaces-pick-tick"), "lucide-check");
+		el.addEventListener("click", () => this.toggle(path));
+		this.rowEls.set(path, el);
+		return el;
 	}
 
 	/* What is chosen, then what may be next. */
@@ -120,8 +128,14 @@ export class PickList {
 		this.shown[this.at]?.el.removeClass("is-highlighted");
 		this.at = at;
 		const el = this.shown[at]?.el;
-		el?.addClass("is-highlighted");
-		el?.scrollIntoView({ block: "nearest" });
+		if (!el) return;
+		el.addClass("is-highlighted");
+		/* By hand, as scrollIntoView would move the dialog as well. */
+		const { listEl } = this;
+		const row = el.getBoundingClientRect();
+		const list = listEl.getBoundingClientRect();
+		if (row.top < list.top) listEl.scrollTop -= list.top - row.top;
+		else if (row.bottom > list.bottom) listEl.scrollTop += row.bottom - list.bottom;
 	}
 
 	private onKey(evt: KeyboardEvent): void {
