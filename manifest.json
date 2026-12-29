@@ -1,7 +1,7 @@
 {
   "id": "sidebar-spaces",
   "name": "Sidebar Spaces",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "1.13.0",
   "description": "Swipe between Arc-like spaces in your sidebar.",
   "author": "Jimmy Zhang",
