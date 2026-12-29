@@ -4,11 +4,11 @@
    CSS scroll snapping, so it follows the fingers, carries the momentum and
    lands without any code running. The plugin only reads where it landed. */
 import { Component, ItemView, Menu, setIcon, TFolder } from "obsidian";
-import type { WorkspaceLeaf } from "obsidian";
+import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { SpaceQuery } from "./base-view.ts";
-import { FolderWatch } from "./folder-watch.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
+import { PathWatch } from "./path-watch.ts";
 import { SpaceList } from "./space-list.ts";
 
 export const VIEW_TYPE = "sidebar-spaces";
@@ -23,7 +23,7 @@ class Pane extends Component {
 	/* Bases waits for its element to be laid out, so this is transparent
 	   rather than hidden. */
 	private queryEl: HTMLElement;
-	private source: FolderWatch | SpaceQuery | null = null;
+	private source: PathWatch | SpaceQuery | null = null;
 	private shown = "";
 
 	constructor(
@@ -33,7 +33,10 @@ class Pane extends Component {
 		super();
 		this.el = createDiv("sidebar-spaces-pane");
 		this.titleEl = this.el.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
-		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space)));
+		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space), {
+			addMenuItems: (menu, file) => view.addPickItems(menu, this.space, file),
+			add: () => view.plugin.promptAddPick(this.space),
+		}));
 		this.queryEl = this.el.createDiv({ cls: "sidebar-spaces-query", attr: { "aria-hidden": "true" } });
 	}
 
@@ -55,7 +58,7 @@ class Pane extends Component {
 	update(space: Space): void {
 		this.space = space;
 		this.titleEl.setText(space.name);
-		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base]);
+		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base, space.kind === "handpick" && space.picks, space.kind !== "base" && space.sort]);
 		if (shown !== this.shown) {
 			this.shown = shown;
 			this.reload();
@@ -64,7 +67,7 @@ class Pane extends Component {
 
 	/* The Tab key stops only in the space in sight, not in those beside it. */
 	setCurrent(current: boolean): void {
-		this.titleEl.tabIndex = this.list.scrollEl.tabIndex = current ? 0 : -1;
+		this.titleEl.tabIndex = this.list.scrollEl.tabIndex = this.list.addEl.tabIndex = current ? 0 : -1;
 	}
 
 	isBase(path: string): boolean {
@@ -75,13 +78,18 @@ class Pane extends Component {
 	reload(): void {
 		if (this.source) this.removeChild(this.source);
 		const { app } = this.view;
-		const { kind, path, view } = this.space;
+		const { kind, path, view, picks = [], sort } = this.space;
+		const edits = sort === "byModifiedTime" || sort === "byModifiedTimeReverse";
 		const problem = (message: string) => this.list.setProblem(message);
-		this.source = this.addChild(
-			kind === "folder"
-				? new FolderWatch(app, path, (folder) => this.list.setContent({ kind, folder }), problem)
-				: new SpaceQuery(app, this.queryEl, this.space, view, (groups) => this.list.setContent({ kind, groups }), problem),
-		);
+		const start = () => {
+			if (kind === "base") return new SpaceQuery(app, this.queryEl, this.space, view, (groups) => this.list.setContent({ kind, groups }), problem);
+			if (kind === "handpick") return new PathWatch(app, picks, edits, (files) => this.list.setContent({ kind, files, sort }));
+			return new PathWatch(app, [path], edits, ([folder]) => {
+				if (folder instanceof TFolder) this.list.setContent({ kind, folder, sort });
+				else problem(`The folder ${path} is missing.`);
+			});
+		};
+		this.source = this.addChild<PathWatch | SpaceQuery>(start());
 	}
 }
 
@@ -97,7 +105,7 @@ export class SpacesView extends ItemView {
 
 	constructor(
 		leaf: WorkspaceLeaf,
-		private plugin: SidebarSpacesPlugin,
+		readonly plugin: SidebarSpacesPlugin,
 	) {
 		super(leaf);
 		this.current = this.app.loadLocalStorage(CURRENT_KEY) as string | null;
@@ -118,7 +126,7 @@ export class SpacesView extends ItemView {
 		this.scroller = contentEl.createDiv("sidebar-spaces-scroller");
 		this.track = this.scroller.createDiv("sidebar-spaces-track");
 		this.welcome = contentEl.createDiv("sidebar-spaces-welcome");
-		this.welcome.createDiv({ text: "A space shows a folder, or the notes a base finds. Swipe sideways to move between spaces." });
+		this.welcome.createDiv({ text: "A space shows a folder, the notes a base finds, or the ones you pick. Swipe sideways to move between spaces." });
 		this.welcome
 			.createEl("button", { text: "Create a space", cls: "mod-cta" })
 			.addEventListener("click", () => this.plugin.promptNewSpace());
@@ -207,10 +215,26 @@ export class SpacesView extends ItemView {
 			add("action", "New note", "lucide-edit", () => void list.createNote(source, false));
 			add("action", "New folder", "lucide-folder-plus", () => void list.createFolder(source));
 		}
+		if (space.kind === "handpick") {
+			const hasFolder = space.picks?.some((path) => this.app.vault.getFolderByPath(path));
+			if (hasFolder && list) add("space", "Collapse all folders", "lucide-chevrons-down-up", () => list.collapseAll());
+		}
 		add("new", "New space", "lucide-plus", () => this.plugin.promptNewSpace());
 		if ("clientX" in at) return void menu.showAtMouseEvent(at);
 		const { left, bottom } = at.getBoundingClientRect();
 		menu.showAtPosition({ x: left, y: bottom }, at.doc);
+	}
+
+	addPickItems(menu: Menu, space: Space, file: TAbstractFile): void {
+		const { plugin } = this;
+		const add = (title: string, icon: string, run: () => void) =>
+			menu.addItem((item) => item.setSection("action").setTitle(title).setIcon(icon).onClick(run));
+		if (plugin.handpicked().length > 1) add("Move to another space...", "lucide-arrow-right-left", () => plugin.promptMovePick(file, space));
+		add(`Remove from ${space.name}`, "lucide-list-x", () => void plugin.removePick(file, space));
+	}
+
+	get currentSpace(): Space | undefined {
+		return this.plugin.settings.spaces[this.index()];
 	}
 
 	private index(): number {

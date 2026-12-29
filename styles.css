@@ -253,6 +253,50 @@
   color: var(--text-faint);
 }
 
+/* The row right after a handpicked list adds a note, as a new tab in Arc. It
+   shows only when pointed at itself, or when there is nothing else. */
+.sidebar-spaces-add.tree-item-self {
+  align-items: center;
+  border-block: solid transparent var(--sidebar-spaces-extra);
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.sidebar-spaces-list.is-flat .sidebar-spaces-add.tree-item-self {
+  padding-inline-start: var(--size-4-2);
+}
+
+.sidebar-spaces-add.tree-item-self:is(:hover, .is-only),
+.sidebar-spaces-add.tree-item-self:focus-visible {
+  opacity: 1;
+}
+
+.sidebar-spaces-add.tree-item-self:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+/* A finger cannot point without pressing. There, notes are added by editing the
+   space. */
+.is-mobile .sidebar-spaces-add.tree-item-self {
+  display: none;
+}
+
+@media (hover: none) {
+  .sidebar-spaces-add.tree-item-self {
+    display: none;
+  }
+}
+
+.sidebar-spaces-add-icon {
+  --icon-size: var(--icon-s);
+  flex: none;
+  display: flex;
+  /* The plus has air around it; without it, it starts where the titles do. */
+  margin-inline: -3px var(--size-4-1);
+}
+
 /* The space's query runs in here. Bases waits until its element is laid out, so
    it is out of sight but never display: none. */
 .sidebar-spaces-query {
@@ -498,7 +542,7 @@
 }
 
 /* With the footer below it, one of the two gaps around it goes as well. */
-.is-new .sidebar-spaces-tools.is-folded {
+.is-new .sidebar-spaces-fold.is-folded + .sidebar-spaces-tools.is-folded {
   margin-bottom: calc(-1 * var(--size-4-3));
 }
 
@@ -584,7 +628,7 @@ button.sidebar-spaces-icon-button:focus-visible {
 
 .sidebar-spaces-kinds {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--size-4-3);
 }
 
@@ -592,9 +636,10 @@ button.sidebar-spaces-icon-button:focus-visible {
    edge, drawn inside so that nothing moves. */
 button.sidebar-spaces-kind {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: flex-start;
-  gap: var(--size-4-3);
+  gap: var(--size-4-1);
   height: auto;
   padding: var(--size-4-3);
   border: none;
@@ -621,32 +666,23 @@ button.sidebar-spaces-kind:focus-visible {
   outline-offset: -4px;
 }
 
-.sidebar-spaces-kind-art {
+/* The icon a space of this kind starts with. */
+.sidebar-spaces-kind-icon {
+  --icon-size: var(--icon-s);
   flex: none;
-  width: 72px;
-  height: 52px;
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  fill: var(--text-faint);
+  display: flex;
+  color: var(--text-muted);
+  transition: color 150ms ease-out;
 }
 
-.sidebar-spaces-kind-art .is-rest {
-  opacity: 0.45;
-}
-
-.sidebar-spaces-kind-art .is-guide {
-  opacity: 0.3;
-}
-
-.sidebar-spaces-kind-art .is-lead {
-  transition: fill 150ms ease-out;
-}
-
-.is-selected > .sidebar-spaces-kind-art .is-lead {
-  fill: var(--interactive-accent);
+.is-selected .sidebar-spaces-kind-icon {
+  color: var(--interactive-accent);
 }
 
 .sidebar-spaces-kind-name {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
   font-size: var(--font-ui-medium);
   font-weight: var(--font-medium);
   color: var(--text-normal);
@@ -661,7 +697,6 @@ button.sidebar-spaces-kind:focus-visible {
 }
 
 .sidebar-spaces-kind-desc {
-  margin-top: var(--size-2-1);
   text-wrap: balance;
 }
 
@@ -697,7 +732,7 @@ button.sidebar-spaces-kind:focus-visible {
 /* A new space has its footer below that, so the list gives up what the dialog
    (85vh at most) would not have room for. */
 .is-new .sidebar-spaces-tools .bases-view[data-view-type="sidebar-space"] {
-  height: clamp(96px, 85vh - 436px, 256px);
+  height: clamp(96px, 85vh - 425px, 256px);
 }
 
 /* The row that says which folder or base. */
@@ -714,6 +749,40 @@ button.sidebar-spaces-kind:focus-visible {
   margin-top: var(--size-4-3);
 }
 
+/* One slim line, as tall as the search field of the picks above it. */
+.sidebar-spaces-modal .sidebar-spaces-sort .setting-items .setting-item {
+  flex-direction: row;
+  align-items: center;
+  min-height: 40px;
+  padding-block: 0;
+}
+
+.sidebar-spaces-sort .setting-item-info {
+  margin-block: 0;
+}
+
+.sidebar-spaces-sort .setting-item-name {
+  font-size: var(--font-ui-small);
+}
+
+/* Just the value and its arrows, ending where the button above does. */
+.sidebar-spaces-sort .setting-item-control .dropdown {
+  /* As wide as the value in it, not as the longest one. */
+  field-sizing: content;
+  width: auto;
+  margin-inline-end: calc(-1 * var(--size-4-2));
+  color: var(--text-muted);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .sidebar-spaces-sort .setting-item-control .dropdown:hover {
+    color: var(--text-normal);
+    background-color: var(--background-modifier-hover);
+  }
+}
+
 .sidebar-spaces-modal .sidebar-spaces-footer {
   /* In reach even when a tall .base file makes the dialog scroll. */
   position: sticky;
@@ -728,6 +797,149 @@ button.sidebar-spaces-kind:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--size-4-2);
+}
+
+/* As text, an icon would sit on the baseline, above the middle of the row. */
+.sidebar-spaces-icon-option > :first-child {
+  flex: none;
+  display: flex;
+}
+
+/* Handpicking: a search field over the list, on the same panel as a base. */
+.sidebar-spaces-picks {
+  display: flex;
+  flex-direction: column;
+  height: 300px;
+  border-radius: var(--setting-items-radius, var(--radius-l));
+  background: var(--setting-items-background, var(--background-secondary));
+  overflow: hidden;
+}
+
+/* As with a base: what the dialog has room for, with the footer below. */
+.is-new .sidebar-spaces-picks {
+  height: clamp(140px, 85vh - 340px, 300px);
+}
+
+.sidebar-spaces-picks-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  height: 40px;
+  padding-inline: var(--size-4-4);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sidebar-spaces-picks-search input[type="text"]:is(input, :hover, :focus) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+}
+
+.sidebar-spaces-picks-count {
+  flex: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.sidebar-spaces-picks-list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--size-4-2);
+  overflow-y: auto;
+}
+
+.sidebar-spaces-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  height: 30px;
+  padding-inline: var(--size-4-2);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  cursor: var(--cursor);
+}
+
+.sidebar-spaces-pick.is-picked {
+  color: var(--text-normal);
+}
+
+.sidebar-spaces-pick.is-highlighted {
+  background: var(--background-modifier-hover);
+}
+
+@media (hover: hover) {
+  .sidebar-spaces-pick:hover {
+    background: var(--background-modifier-hover);
+  }
+}
+
+.sidebar-spaces-pick-icon,
+.sidebar-spaces-pick-tick {
+  --icon-size: var(--icon-s);
+  flex: none;
+  display: flex;
+  color: var(--text-faint);
+}
+
+.sidebar-spaces-pick-name,
+.sidebar-spaces-pick-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The folder gives way before the name does. */
+.sidebar-spaces-pick-place {
+  flex: 0 1000 auto;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+/* The tick shows faintly where a click would put it. */
+.sidebar-spaces-pick-tick {
+  margin-inline-start: auto;
+  opacity: 0;
+}
+
+.sidebar-spaces-pick:is(.is-highlighted, .is-picked) > .sidebar-spaces-pick-tick {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .sidebar-spaces-pick:hover > .sidebar-spaces-pick-tick {
+    opacity: 1;
+  }
+}
+
+.sidebar-spaces-pick.is-picked > .sidebar-spaces-pick-tick {
+  color: var(--interactive-accent);
+}
+
+/* Obsidian pads every button on a tablet, which would squeeze these two. */
+.is-tablet .sidebar-spaces-modal button.sidebar-spaces-icon-button {
+  padding: 0;
+}
+
+.is-tablet .sidebar-spaces-modal button.sidebar-spaces-kind {
+  padding: var(--size-4-3);
+}
+
+/* Its cards and buttons are taller, so the lists give up more, held sideways. */
+.is-tablet .is-new .sidebar-spaces-picks {
+  height: clamp(140px, 85vh - 436px, 300px);
+}
+
+.is-tablet .is-new .sidebar-spaces-tools .bases-view[data-view-type="sidebar-space"] {
+  height: clamp(96px, 85vh - 480px, 256px);
 }
 
 /* --- Phone ------------------------------------------------------------------------ */
@@ -835,7 +1047,7 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   height: var(--touch-size-m);
 }
 
-/* Two cards are too much for the width: one switch with two halves. */
+/* Cards are too much for the width: one switch with a part for each. */
 .is-phone .sidebar-spaces-kinds {
   gap: 0;
   padding: var(--size-4-1);
@@ -844,6 +1056,7 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
 }
 
 .is-phone button.sidebar-spaces-kind {
+  align-items: center;
   justify-content: center;
   height: 36px;
   padding: 0;
@@ -861,8 +1074,33 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   color: var(--text-muted);
 }
 
-.is-phone :is(.sidebar-spaces-kind-art, .sidebar-spaces-kind-desc) {
+.is-phone :is(.sidebar-spaces-kind-icon, .sidebar-spaces-kind-desc) {
   display: none;
+}
+
+.is-phone .sidebar-spaces-pick {
+  height: 44px;
+}
+
+/* Shorter while the keyboard is up, so the search and its results fit above it. */
+.is-phone .sidebar-spaces-modal .sidebar-spaces-picks {
+  height: clamp(190px, 100vh - max(var(--keyboard-height, 0px), var(--safe-area-inset-bottom, 0px)) - 444px, 300px);
+}
+
+/* Obsidian gives a menu all the width there. This one shares its line. */
+.is-phone .modal .sidebar-spaces-sort .setting-items .setting-item {
+  min-height: 44px;
+}
+
+.is-phone .modal .sidebar-spaces-sort .setting-items .setting-item-control,
+.is-phone .modal .sidebar-spaces-sort .setting-items .setting-item-control .dropdown {
+  flex: none;
+  width: auto;
+  max-width: none;
+}
+
+.is-phone .sidebar-spaces-sort .setting-item-name {
+  white-space: nowrap;
 }
 
 /* When the dialog scrolls, nothing shows through or under the button. */

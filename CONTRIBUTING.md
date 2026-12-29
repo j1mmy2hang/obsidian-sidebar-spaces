@@ -8,7 +8,7 @@ Open an issue with:
 
 - what you did, what you expected and what happened
 - your Obsidian version, plugin version and device
-- whether the space shows a folder or a base
+- whether the space shows a folder, a base or handpicked notes
 - a screenshot or recording, if it helps
 
 Check first that it still happens with other plugins turned off.

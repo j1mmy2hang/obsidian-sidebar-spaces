@@ -5,6 +5,9 @@ import type { App, FuzzyMatch } from "obsidian";
 import { EMPTY_BASE, renderEditable, viewNames } from "./base-view.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
+import { allOptions, drawOption, PickList } from "./pick-list.ts";
+import type { Option } from "./pick-list.ts";
+import type { SortBy } from "./tree.ts";
 
 type Update = (change: Partial<Omit<Space, "id">>) => unknown;
 
@@ -28,30 +31,46 @@ class SourceEditor extends Component {
 	onload(): void {
 		const { plugin, el, space, update, onCard } = this;
 		const isNew = !!onCard;
-		const pick = async ({ kind, path }: Source) => {
+		const pick = async ({ kind, path }: Source, picks?: string[]) => {
 			const own = kind === "base" && !path;
 			drawing = kind === "base";
-			await update({ kind, path, view: "", ...(own && { base: space.base ?? EMPTY_BASE }) });
+			await update({ kind, path, view: "", ...(own && { base: space.base ?? EMPTY_BASE }), ...(picks && { picks }) });
 			await show();
 		};
 		const chooser = new SourceChooser(plugin.app, el, isNew ? null : space, pick, isNew);
+		const picksEl = el.createDiv("sidebar-spaces-fold is-folded is-still");
+		let pickList: PickList | null = null;
+		const sortEl = el.createDiv("sidebar-spaces-fold sidebar-spaces-sort is-folded is-still");
+		new Setting(sortEl.createDiv("setting-group").createDiv("setting-items")).setName("Sort by").addDropdown((dropdown) =>
+			dropdown
+				.addOptions(SORT_NAMES)
+				.setValue(space.sort ?? "alphabetical")
+				.onChange((sort) => update({ sort: sort as SortBy })),
+		);
 		/* Only for a base, so it folds away as soon as the other card is chosen.
 		   It unfolds once the base is drawn, to a height that then holds still. */
 		const toolsEl = el.createDiv("sidebar-spaces-fold sidebar-spaces-tools is-folded is-still");
-		let card: Space["kind"] | null = isNew ? null : space.kind;
+		let card: Space["kind"] | null = null;
 		let drawn = false;
 		let drawing = false;
 		const fold = () => {
 			/* The first time, the row waits for the base, so both open as one. */
 			const { rowEl } = chooser;
-			rowEl.toggleClass("is-folded", !card || (card === "base" && drawing && rowEl.hasClass("is-folded")));
+			rowEl.toggleClass("is-folded", !card || card === "handpick" || (card === "base" && drawing && rowEl.hasClass("is-folded")));
 			toolsEl.toggleClass("is-folded", card !== "base" || !drawn);
+			picksEl.toggleClass("is-folded", card !== "handpick");
+			/* With a folder, once there is one. */
+			sortEl.toggleClass("is-folded", card !== "handpick" && !(card === "folder" && space.kind === card && space.path));
 		};
 		chooser.onShow = (kind) => {
 			card = kind;
+			if (kind === "handpick") {
+				pickList ??= new PickList(plugin.app, picksEl, () => space.picks ?? [], (picks) => chooser.pick({ kind, path: "" }, picks));
+			}
 			fold();
 			onCard?.(kind);
 		};
+		if (!isNew) chooser.onShow(space.kind);
 		const viewRow = new Setting(toolsEl.createDiv("setting-group").createDiv("setting-items")).setName("View").setDesc("Which of the base's views this space shows.");
 		const viewEl = viewRow.settingEl.parentElement!.parentElement!;
 		const warningEl = toolsEl.createDiv({ cls: "sidebar-spaces-hint", text: "This version of Obsidian cannot save changes made here. Use an existing .base file instead." });
@@ -119,7 +138,13 @@ class SourceEditor extends Component {
 		};
 		this.ready = show()
 			.then(() => (drawn && space.path ? settle() : undefined))
-			.finally(() => toolsEl.removeClass("is-still"));
+			.finally(() => {
+				for (const foldEl of [chooser.rowEl, picksEl, sortEl, toolsEl]) {
+					/* Read, so that it takes its place before it may move. */
+					void foldEl.offsetHeight;
+					foldEl.removeClass("is-still");
+				}
+			});
 	}
 }
 
@@ -136,8 +161,17 @@ class SpaceEditor extends Component {
 
 	onload(): void {
 		const { plugin, el, space } = this;
-		const update: Update = (change) => plugin.updateSpace(space, change);
-		new IdentityField(plugin.app, el, space, {
+		const update: Update = (change) => {
+			/* A space still under the icon of its old kind takes that of the new one. */
+			const { kind = space.kind } = change;
+			if (kind !== space.kind && space.icon === KINDS[space.kind].icon) {
+				const { icon } = KINDS[kind];
+				change = { ...change, icon };
+				identity.setIcon(icon);
+			}
+			return plugin.updateSpace(space, change);
+		};
+		const identity = new IdentityField(plugin.app, el, space, {
 			onIcon: (icon) => update({ icon }),
 			onName: (name) => name.trim() && update({ name: name.trim() }),
 		});
@@ -145,7 +179,7 @@ class SpaceEditor extends Component {
 	}
 }
 
-/* A base with an empty path is the space's own. */
+/* A base with an empty path is the space's own. Handpicked spaces have no path. */
 type Source = Pick<Space, "kind" | "path">;
 
 function place(app: App, path: string): string {
@@ -188,33 +222,23 @@ class IdentityField {
 }
 
 const KINDS = {
-	folder: { name: "Folder", icon: "lucide-folder", desc: "A folder and its subfolders." },
+	folder: { name: "Folder", icon: "lucide-folder", desc: "Everything under a folder." },
 	base: { name: "Base", icon: "lucide-list-filter", desc: "Notes that match your filters." },
+	handpick: { name: "Handpick", icon: "lucide-list-checks", desc: "Notes and folders you pick." },
 };
 
-/* A miniature of the list each kind gives: a folder with its notes hanging from
-   it, or the few notes a filter picks out of many. [x, y, width] of each line;
-   the leads are what the kind is about, and take the accent when chosen. */
-const ART: Record<Space["kind"], { leads: number[][]; rest: number[][] }> = {
-	folder: { leads: [[27, 11, 27]], rest: [[27, 22, 31], [27, 31, 22], [27, 40, 27]] },
-	base: { leads: [[14, 15.5, 38], [14, 33.5, 44]], rest: [[14, 6.5, 30], [14, 24.5, 26], [14, 42.5, 34]] },
+/* In the File Explorer's words. */
+const SORT_NAMES: Record<SortBy, string> = {
+	alphabetical: "File name (A to Z)",
+	alphabeticalReverse: "File name (Z to A)",
+	byModifiedTime: "Modified time (new to old)",
+	byModifiedTimeReverse: "Modified time (old to new)",
+	byCreatedTime: "Created time (new to old)",
+	byCreatedTimeReverse: "Created time (old to new)",
 };
 
-function drawArt(el: HTMLElement, kind: Space["kind"]): void {
-	const svg = el.createSvg("svg", { cls: "sidebar-spaces-kind-art", attr: { viewBox: "0 0 72 52", "aria-hidden": "true" } });
-	const lines = (cls: string, rows: number[][]) => {
-		for (const [x, y, width] of rows) svg.createSvg("rect", { cls, attr: { x, y, width, height: 3, rx: 1.5 } });
-	};
-	lines("is-rest", ART[kind].rest);
-	lines("is-lead", ART[kind].leads);
-	if (kind === "folder") {
-		svg.createSvg("path", { cls: "is-lead", attr: { d: "M12 9.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.6 1.6h3.8a1.5 1.5 0 0 1 1.5 1.5v4.4a1.5 1.5 0 0 1-1.5 1.5h-8a1.5 1.5 0 0 1-1.5-1.5z" } });
-		svg.createSvg("rect", { cls: "is-guide", attr: { x: 17, y: 21, width: 1, height: 23 } });
-	}
-}
-
-/* The one question a space asks: a folder, or a base? Two cards to choose the
-   kind, and under them a row to choose which one. */
+/* The one question a space asks: a folder, a base, or picks? Three cards to choose
+   the kind, and under them a row to choose which folder or base. */
 class SourceChooser {
 	onShow: ((kind: Space["kind"] | null) => void) | null = null;
 	private cards: Record<Space["kind"], HTMLElement>;
@@ -225,33 +249,33 @@ class SourceChooser {
 		private app: App,
 		el: HTMLElement,
 		private picked: Source | null,
-		private onPick: (source: Source) => unknown,
-		/* In a new space, choosing "Base" is enough. */
+		private onPick: (source: Source, picks?: string[]) => unknown,
+		/* In a new space, choosing "Base" or "Handpick" is enough. */
 		private isNew = false,
 	) {
-		const cardsEl = el.createDiv({ cls: "sidebar-spaces-kinds", attr: { role: "radiogroup", "aria-label": "What the space shows" } });
+		const cardsEl = el.createDiv({ cls: "sidebar-spaces-kinds", attr: { role: "radiogroup" } });
 		const card = (kind: Space["kind"]) => {
 			const cardEl = cardsEl.createEl("button", { cls: "sidebar-spaces-kind", attr: { role: "radio" } });
-			drawArt(cardEl, kind);
-			const textEl = cardEl.createDiv();
-			textEl.createDiv({ cls: "sidebar-spaces-kind-name", text: KINDS[kind].name });
-			textEl.createDiv({ cls: "sidebar-spaces-kind-desc", text: KINDS[kind].desc });
+			const nameEl = cardEl.createDiv("sidebar-spaces-kind-name");
+			setIcon(nameEl.createSpan("sidebar-spaces-kind-icon"), KINDS[kind].icon);
+			nameEl.createSpan({ text: KINDS[kind].name });
+			cardEl.createDiv({ cls: "sidebar-spaces-kind-desc", text: KINDS[kind].desc });
 			cardEl.addEventListener("click", () => {
-				if (kind === "base" && this.isNew && this.picked?.kind !== "base") this.pick({ kind, path: "" });
+				if (kind !== "folder" && this.isNew && this.picked?.kind !== kind) this.pick({ kind, path: "" });
 				else this.show(kind);
 			});
 			return cardEl;
 		};
-		this.cards = { folder: card("folder"), base: card("base") };
-		this.rowEl = el.createDiv("setting-group sidebar-spaces-fold is-folded");
+		this.cards = { folder: card("folder"), base: card("base"), handpick: card("handpick") };
+		this.rowEl = el.createDiv("setting-group sidebar-spaces-fold is-folded is-still");
 		this.row = new Setting(this.rowEl.createDiv("setting-items"));
-		this.rowEl.toggleClass("is-folded", !picked);
+		this.rowEl.toggleClass("is-folded", !picked || picked.kind === "handpick");
 		this.show(picked?.kind ?? null);
 	}
 
-	private pick(source: Source): void {
+	pick(source: Source, picks?: string[]): void {
 		this.picked = source;
-		void this.onPick(source);
+		void this.onPick(source, picks);
 		this.show(source.kind);
 	}
 
@@ -262,7 +286,8 @@ class SourceChooser {
 		}
 		this.onShow?.(kind);
 		const { app, row } = this;
-		if (!kind) return;
+		/* Picks have a list of their own instead of this row. */
+		if (!kind || kind === "handpick") return;
 		const chosen = this.picked?.kind === kind ? this.picked : null;
 		row.clear();
 		row.setName(KINDS[kind].name);
@@ -353,7 +378,6 @@ export class NewSpaceModal extends Modal {
 			Object.assign(space, change);
 			if (!change.kind) return;
 			picked = true;
-			if (!space.icon) identity.setIcon(KINDS[space.kind].icon);
 			/* The name follows the choice until it is typed over. */
 			if (space.name === suggested) {
 				const file = space.path ? app.vault.getAbstractFileByPath(space.path) : null;
@@ -377,6 +401,8 @@ export class NewSpaceModal extends Modal {
 		contentEl.createDiv({ cls: "sidebar-spaces-hint", text: "What should this space show?" });
 		this.source = new SourceEditor(plugin, contentEl, space, update, (kind) => {
 			card = kind;
+			/* The icon goes with the card until one is picked. */
+			if (kind && !space.icon) identity.setIcon(KINDS[kind].icon);
 			refresh();
 		});
 		this.source.load();
@@ -470,6 +496,60 @@ class BasePicker extends Picker<TFile> {
 	}
 	onChooseItem(file: TFile) {
 		void this.onPick(file);
+	}
+}
+
+/* One more note or folder for a space. */
+export class NotePicker extends Picker<Option> {
+	private options: Option[];
+
+	constructor(
+		app: App,
+		{ name, picks }: Space,
+		private onPick: (path: string) => unknown,
+	) {
+		super(app);
+		this.options = allOptions(app).filter(({ path }) => !picks?.includes(path));
+		this.setPlaceholder(`Add a note or folder to ${name}`);
+	}
+	getItems() {
+		return this.options;
+	}
+	getItemText({ name, place }: Option) {
+		return `${name} ${place}`;
+	}
+	onChooseItem({ path }: Option) {
+		void this.onPick(path);
+	}
+	renderSuggestion({ item }: FuzzyMatch<Option>, el: HTMLElement): void {
+		el.addClass("sidebar-spaces-icon-option");
+		drawOption(el, item);
+	}
+}
+
+export class SpacePicker extends Picker<Space> {
+	constructor(
+		app: App,
+		private spaces: Space[],
+		placeholder: string,
+		private onPick: (space: Space) => unknown,
+	) {
+		super(app);
+		this.setPlaceholder(placeholder);
+	}
+	getItems() {
+		return this.spaces;
+	}
+	getItemText(space: Space) {
+		return space.name;
+	}
+	onChooseItem(space: Space) {
+		void this.onPick(space);
+	}
+	renderSuggestion(match: FuzzyMatch<Space>, el: HTMLElement): void {
+		el.addClass("sidebar-spaces-icon-option");
+		setIcon(el.createSpan(), match.item.icon);
+		super.renderSuggestion(match, el.createSpan());
 	}
 }
 

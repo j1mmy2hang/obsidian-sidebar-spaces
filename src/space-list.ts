@@ -27,6 +27,8 @@ export class SpaceList extends Component {
 	private sizerEl: HTMLElement;
 	private emptyEl: HTMLElement;
 	private probeEl: HTMLElement;
+	/* The row after the last of a handpicked list, seen when pointed at. */
+	readonly addEl: HTMLElement;
 	private rowHeight = 0;
 
 	private content: Content | null = null;
@@ -38,11 +40,13 @@ export class SpaceList extends Component {
 	private renaming: string | null = null;
 	private renameNext: TAbstractFile | null = null;
 
-	/* `storageKey` remembers which folders are open, on this device. */
+	/* `storageKey` remembers which folders are open, on this device. `picking`
+	   is for a handpicked space: its part of a pick's menu, and its "Add note or folder". */
 	constructor(
 		private app: App,
 		parentEl: HTMLElement,
 		private storageKey?: string,
+		private picking?: { addMenuItems(menu: Menu, file: TAbstractFile): void; add(): void },
 	) {
 		super();
 		const saved: unknown = storageKey ? app.loadLocalStorage(storageKey) : null;
@@ -54,6 +58,10 @@ export class SpaceList extends Component {
 		this.sizerEl = this.scrollEl.createDiv({ cls: "sidebar-spaces-sizer" });
 		this.probeEl = this.sizerEl.createDiv({ cls: "tree-item nav-file sidebar-spaces-row sidebar-spaces-probe", attr: { "aria-hidden": "true" } });
 		this.probeEl.createDiv("tree-item-self nav-file-title").createDiv({ cls: "tree-item-inner", text: "x" });
+		this.addEl = this.scrollEl.createDiv({ cls: "tree-item-self nav-file-title is-clickable sidebar-spaces-add", attr: { role: "button", tabindex: "0" } });
+		setIcon(this.addEl.createDiv("sidebar-spaces-add-icon"), "lucide-plus");
+		this.addEl.createDiv({ cls: "tree-item-inner", text: "Add note or folder" });
+		this.addEl.hide();
 	}
 
 	onload(): void {
@@ -87,6 +95,13 @@ export class SpaceList extends Component {
 			});
 		});
 		this.registerDomEvent(sizerEl, "dragstart", (evt) => this.onDragStart(evt));
+		this.registerDomEvent(this.addEl, "click", () => this.picking?.add());
+		this.registerDomEvent(this.addEl, "keydown", (evt) => {
+			if (evt.key !== "Enter" && evt.key !== " ") return;
+			evt.preventDefault();
+			evt.stopPropagation();
+			this.picking?.add();
+		});
 		this.handleDrops();
 	}
 
@@ -94,13 +109,16 @@ export class SpaceList extends Component {
 		this.content = content;
 		this.rebuild();
 		this.emptyEl.toggle(!this.rows.length);
-		this.emptyEl.setText(content.kind === "folder" ? "This folder is empty." : "No notes match this space's filters.");
+		this.emptyEl.setText("No note");
+		this.addEl.toggle(content.kind === "handpick" && !!this.picking);
+		this.addEl.toggleClass("is-only", !this.rows.length);
 	}
 
 	/* Says why there is no list. */
 	setProblem(message: string): void {
 		this.content = null;
 		this.rebuild();
+		this.addEl.hide();
 		this.emptyEl.setText(message);
 		this.emptyEl.show();
 	}
@@ -385,6 +403,8 @@ export class SpaceList extends Component {
 					.setIcon("lucide-edit-3")
 					.onClick(() => this.startRename(hit.row.id)),
 			);
+			/* What is inside a picked folder was not itself picked. */
+			if (this.content?.kind === "handpick" && hit.row.depth === 0) this.picking?.addMenuItems(menu, file);
 			menu.setParentElement(hit.selfEl);
 		}
 		/* The File Explorer's own source name, so every item that Obsidian and
@@ -484,16 +504,17 @@ export class SpaceList extends Component {
 	}
 
 	/* A note dropped on a folder moves there; on a note, beside it. A base has
-	   no places in it, so nothing can be dropped there. */
+	   no places in it, so nothing can be dropped there. Nor has the top level of
+	   a handpicked space: its notes live all over the vault. */
 	private handleDrops(): void {
 		let over: string | null = null;
 		let timer = 0;
 		this.register(() => window.clearTimeout(timer));
 		dragManager(this.app)?.handleDrop(this.scrollEl, (evt, source, hovering) => {
-			if (!source || !this.folder) return;
+			if (!source || !this.content || this.content.kind === "base") return;
 			const hit = this.hit(evt);
 			const at = hit ? fileOf(hit.row) : this.folder;
-			const target = at instanceof TFolder ? at : at?.parent;
+			const target = at instanceof TFolder ? at : this.folder || hit?.row.depth ? at?.parent : null;
 			const files = (source.files ?? [source.file]).filter((f): f is TAbstractFile => !!f);
 			if (!target || !files.length) return;
 			const id = hovering && hit?.row.kind === "folder" && !hit.row.open ? hit.row.id : null;

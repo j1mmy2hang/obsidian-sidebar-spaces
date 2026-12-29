@@ -1,26 +1,35 @@
 import { Notice, Plugin } from "obsidian";
-import type { Modal } from "obsidian";
+import type { Modal, TAbstractFile } from "obsidian";
 import { BASES_VIEW_TYPE, EMPTY_BASE, SpaceBasesView } from "./base-view.ts";
 import { catchBlockEdits } from "./internals.ts";
 import { SpacesSettingTab } from "./settings.ts";
-import { ConfirmModal, NewSpaceModal, SpaceModal } from "./space-editor.ts";
+import { ConfirmModal, NewSpaceModal, NotePicker, SpaceModal, SpacePicker } from "./space-editor.ts";
 import { HOVER_SOURCE } from "./space-list.ts";
 import { foldsKey, SpacesView, VIEW_TYPE } from "./spaces-view.ts";
+import type { SortBy } from "./tree.ts";
 
-/* A space shows a folder as it is, or the notes a base finds. */
+/* A space shows a folder as it is, the notes a base finds, or handpicked ones. */
 export interface Space {
 	id: string;
 	name: string;
 	icon: string;
-	kind: "folder" | "base";
-	/* Of the folder, or of the .base file. A base with no path is the space's own. */
+	kind: "folder" | "base" | "handpick";
+	/* Of the folder, or of the .base file. A base with no path is the space's own;
+	   a handpicked space has none. */
 	path: string;
 	/* Name of the view in a .base file; empty means its first. */
 	view: string;
 	/* The space's own base, as a .base file would hold it. It is kept while the
 	   space shows something else, so going back finds the filters again. */
 	base?: string;
+	/* Paths of the notes and folders picked by hand; kept in the same way. One
+	   that is missing stays, as a note may come back, by sync for one. */
+	picks?: string[];
+	/* How a folder or picks are sorted; a base sorts itself. */
+	sort?: SortBy;
 }
+
+const holds = (space: Space, { path }: TAbstractFile) => !!space.picks?.includes(path);
 
 interface Settings {
 	spaces: Space[];
@@ -55,6 +64,39 @@ export default class SidebarSpacesPlugin extends Plugin {
 		this.addCommand({ id: "next", name: "Next space", callback: () => this.eachView((view) => view.step(1)) });
 		this.addCommand({ id: "previous", name: "Previous space", callback: () => this.eachView((view) => view.step(-1)) });
 		this.addCommand({ id: "new", name: "New space", callback: () => this.promptNewSpace() });
+		this.addCommand({
+			id: "add-note",
+			name: "Add current note to a space",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				const spaces = file ? this.handpicked().filter((space) => !holds(space, file)) : [];
+				if (!file || !spaces.length) return false;
+				if (!checking) this.openDialog(new SpacePicker(this.app, spaces, "Add to space", (to) => this.addPick(file.path, to).then(() => new Notice(`Added to ${to.name}.`))));
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "move-note",
+			name: "Move current note to another space",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				const from = file && this.spaceHolding(file);
+				if (!from || this.handpicked().length < 2) return false;
+				if (!checking) this.promptMovePick(file, from);
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "remove-note",
+			name: "Remove current note from its space",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				const from = file && this.spaceHolding(file);
+				if (!from) return false;
+				if (!checking) void this.removePick(file, from).then(() => new Notice(`Removed from ${from.name}.`));
+				return true;
+			},
+		});
 		for (const space of this.settings.spaces) this.addSpaceCommand(space);
 
 		this.app.workspace.onLayoutReady(async () => {
@@ -135,18 +177,21 @@ export default class SidebarSpacesPlugin extends Plugin {
 		);
 	}
 
-	/* What deleting a space takes with it: only a base of its own, which lives in
-	   these settings. A folder or a .base file is the user's, so it stays. */
+	/* What deleting a space takes with it: only a base of its own or its picks,
+	   which live in these settings. A folder or a .base file is the user's, so it stays. */
 	private fate({ kind, path, base }: Space): string {
 		if (kind === "base" && !path) return "Its custom base will be deleted too. Your notes are safe.";
 		const file = this.app.vault.getAbstractFileByPath(path);
-		const kept = !file
-			? "Your notes are safe."
-			: kind === "base"
-				? `${file.name} and your notes are safe.`
-				: path === "/"
-					? "Your notes and folders are safe."
-					: `The folder ${file.name} and its notes are safe.`;
+		const kept =
+			kind === "handpick"
+				? "Its list of picks will be deleted too. Your notes and folders are safe."
+				: !file
+					? "Your notes are safe."
+					: kind === "base"
+						? `${file.name} and your notes are safe.`
+						: path === "/"
+							? "Your notes and folders are safe."
+							: `The folder ${file.name} and its notes are safe.`;
 		/* Set up earlier, and kept in case the space went back to it. */
 		return base && base !== EMPTY_BASE ? `${kept} Its earlier custom base will be deleted.` : kept;
 	}
@@ -167,10 +212,52 @@ export default class SidebarSpacesPlugin extends Plugin {
 
 	/* A renamed folder reports everything inside it too. */
 	private async followRename(path: string, old: string): Promise<void> {
-		const moved = this.settings.spaces.filter((space) => space.path === old);
+		const moved = this.settings.spaces.filter((space) => space.path === old || space.picks?.includes(old));
 		if (!moved.length) return;
-		for (const space of moved) space.path = path;
+		for (const space of moved) {
+			if (space.path === old) space.path = path;
+			if (space.picks) space.picks = [...new Set(space.picks.map((pick) => (pick === old ? path : pick)))];
+		}
 		await this.commit();
+	}
+
+	/* --- picks ------------------------------------------------------------- */
+
+	handpicked(): Space[] {
+		return this.settings.spaces.filter((space) => space.kind === "handpick");
+	}
+
+	/* The space in sight goes first, as a note can be in several. */
+	private spaceHolding(file: TAbstractFile): Space | undefined {
+		const holding = this.handpicked().filter((space) => holds(space, file));
+		let current: Space | undefined;
+		this.eachView((view) => (current ??= view.currentSpace));
+		return holding.find((space) => space === current) ?? holding[0];
+	}
+
+	promptMovePick(file: TAbstractFile, from: Space): void {
+		const spaces = this.handpicked().filter((space) => space !== from);
+		this.openDialog(new SpacePicker(this.app, spaces, `Move from ${from.name} to`, (to) => this.movePick(file, from, to)));
+	}
+
+	promptAddPick(to: Space): void {
+		this.openDialog(new NotePicker(this.app, to, (path) => this.addPick(path, to)));
+	}
+
+	private async addPick(path: string, to: Space): Promise<void> {
+		await this.updateSpace(to, { picks: [...new Set([...(to.picks ?? []), path])] });
+	}
+
+	async removePick(file: TAbstractFile, from: Space): Promise<void> {
+		await this.updateSpace(from, { picks: from.picks?.filter((path) => path !== file.path) });
+	}
+
+	/* Both spaces change in one save. The file itself stays where it is. */
+	private async movePick(file: TAbstractFile, from: Space, to: Space): Promise<void> {
+		from.picks = from.picks?.filter((path) => path !== file.path);
+		to.picks = [...new Set([...(to.picks ?? []), file.path])];
+		await this.commit();
+		new Notice(`Moved from ${from.name} to ${to.name}.`);
 	}
 
 	private addSpaceCommand(space: Space): void {
@@ -184,10 +271,12 @@ export default class SidebarSpacesPlugin extends Plugin {
 		});
 	}
 
+	/* The views go first: after a rename, waiting for the disk would leave them
+	   looking for the old path. */
 	private async commit(): Promise<void> {
-		await this.saveData(this.settings);
 		this.syncViews();
 		this.tab.update();
+		await this.saveData(this.settings);
 	}
 
 	/* --- the pane ----------------------------------------------------------- */

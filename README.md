@@ -6,13 +6,13 @@
   <img src="assets/banner-2.png" alt="Arc spaces, now in your Obsidian sidebar. Five spaces stacked in layers above an Obsidian window." width="100%">
 </p>
 
-<h4 align="center">Sidebar Spaces lets you create custom, swipeable spaces in sidebar from folders or Obsidian Bases.</h4>
+<h4 align="center">Sidebar Spaces lets you create custom, swipeable spaces in sidebar from folders, Obsidian Bases or notes you pick by hand.</h4>
 
 <p align="center">
   <img src="assets/demo-v4.gif" alt="Swiping between spaces in the sidebar, then making a new one from a filter" width="100%">
 </p>
 
-## A space is based on a folder or an Obsidian base
+## A space is based on a folder, an Obsidian base, or your own picks
 
 ### Folder-based Space
 
@@ -24,14 +24,23 @@ Choose this if you want to preserve folders in your spaces.
 A space shows notes returned by an Obsidian base. 
 This could be an existing base you own, or you can design one for the space (saved in plugin setting)
 
+### Handpicked Space
+
+A space shows only the notes and folders you choose, from anywhere in your vault. 
+Your files stay where they are.
+
 
 ## Use
 
 1. Turn the plugin on. Your spaces open in the left sidebar.
-2. Select **Create a space**, then choose a folder or a base.
+2. Select **Create a space**, then choose a folder, a base, or handpick notes.
 3. Add a few more, and swipe sideways in the sidebar to move between them. You can also click the icons at the bottom.
 
 - **Edit a space, or add a new one:** right-click its icon. On mobile, touch and hold.
+- **Handpick notes:** tick them while making or editing the space, or point just below its last note and select **Add note or folder**. On mobile, edit the space.
+  To add the note you are in, run **Add current note to a space**.
+- **Sort a folder or handpicked space:** edit the space and choose **Sort by**. The options are the same as in the File Explorer.
+- **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
 - **Reorder or delete spaces:** go to Settings → Sidebar Spaces.
 - **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.
 - **Closed the sidebar tab?** Run **Show spaces** from the command palette.
@@ -68,11 +77,12 @@ npm test
 | `src/main.ts` | Loads the plugin, and keeps the spaces and settings |
 | `src/settings.ts` | The settings tab |
 | `src/base-view.ts` | Runs a base and passes on its results |
-| `src/folder-watch.ts` | Follows a folder and passes it on |
-| `src/tree.ts` | Turns a folder or results into rows; no DOM |
+| `src/path-watch.ts` | Follows folders and notes and passes them on |
+| `src/tree.ts` | Turns a folder, results or picks into rows; no DOM |
 | `src/space-list.ts` | Draws rows, only those near the window |
 | `src/spaces-view.ts` | The pane, the swipe and the switcher |
 | `src/space-editor.ts` | Edit and create dialogs |
+| `src/pick-list.ts` | The search and ticks for handpicking |
 | `src/internals.ts` | The few things taken from outside the public API, each with a fallback |
 
 The plugin never writes to a `.base` file. Bases does that, so the two cannot
