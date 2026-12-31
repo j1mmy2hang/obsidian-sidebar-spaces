@@ -41,7 +41,8 @@ Your files stay where they are.
   To add the note you are in, run **Add current note to a space**.
 - **Sort a folder or handpicked space:** edit the space and choose **Sort by**. The options are the same as in the File Explorer.
 - **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
-- **Reorder or delete spaces:** go to Settings → Sidebar Spaces.
+- **Reorder spaces:** drag an icon sideways. On mobile, go to Settings → Sidebar Spaces.
+- **Delete a space:** go to Settings → Sidebar Spaces.
 - **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.
 - **Closed the sidebar tab?** Run **Show spaces** from the command palette.
 

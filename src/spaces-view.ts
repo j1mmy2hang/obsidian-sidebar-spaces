@@ -3,7 +3,7 @@
    The swipe is the browser's own. The spaces sit in a horizontal scroller with
    CSS scroll snapping, so it follows the fingers, carries the momentum and
    lands without any code running. The plugin only reads where it landed. */
-import { Component, ItemView, Menu, setIcon, TFolder } from "obsidian";
+import { Component, ItemView, Menu, setIcon, setTooltip, TFolder } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { SpaceQuery } from "./base-view.ts";
 import type SidebarSpacesPlugin from "./main.ts";
@@ -15,9 +15,12 @@ export const VIEW_TYPE = "sidebar-spaces";
 const CURRENT_KEY = "sidebar-spaces-current";
 export const foldsKey = (space: Space) => `sidebar-spaces-folds-${space.id}`;
 const SWIPE_SLOP_PX = 10;
+const DRAG_SLOP_PX = 5;
 
+/* A space's pane, and its icon in the switcher. */
 class Pane extends Component {
 	readonly el: HTMLElement;
+	readonly tab: HTMLElement = createDiv({ cls: "sidebar-spaces-tab clickable-icon", attr: { role: "tab" } });
 	readonly list: SpaceList;
 	private titleEl: HTMLElement;
 	/* Bases waits for its element to be laid out, so this is transparent
@@ -52,12 +55,20 @@ class Pane extends Component {
 			evt.preventDefault();
 			this.view.showSpaceMenu(this.titleEl, this.space);
 		});
-		this.register(() => this.el.remove());
+		this.registerDomEvent(this.tab, "click", () => this.view.goTo(this.space.id));
+		this.registerDomEvent(this.tab, "contextmenu", (evt) => this.view.showSpaceMenu(evt, this.space));
+		this.registerDomEvent(this.tab, "pointerdown", (evt) => this.view.dragTab(evt, this.space));
+		this.register(() => {
+			this.el.remove();
+			this.tab.remove();
+		});
 	}
 
 	update(space: Space): void {
 		this.space = space;
 		this.titleEl.setText(space.name);
+		setIcon(this.tab, space.icon);
+		setTooltip(this.tab, space.name, { placement: "top" });
 		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base, space.kind === "handpick" && space.picks, space.kind !== "base" && space.sort]);
 		if (shown !== this.shown) {
 			this.shown = shown;
@@ -67,7 +78,9 @@ class Pane extends Component {
 
 	/* The Tab key stops only in the space in sight, not in those beside it. */
 	setCurrent(current: boolean): void {
-		this.titleEl.tabIndex = this.list.scrollEl.tabIndex = this.list.addEl.tabIndex = current ? 0 : -1;
+		this.tab.toggleClass("is-active", current);
+		this.tab.setAttr("aria-selected", current);
+		this.tab.tabIndex = this.titleEl.tabIndex = this.list.scrollEl.tabIndex = this.list.addEl.tabIndex = current ? 0 : -1;
 	}
 
 	isBase(path: string): boolean {
@@ -102,6 +115,8 @@ export class SpacesView extends ItemView {
 	private welcome!: HTMLElement;
 	private panes = new Map<string, Pane>();
 	private current: string | null;
+	/* On the way to a space that was picked, not swiped to. */
+	private gliding = false;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -137,7 +152,9 @@ export class SpacesView extends ItemView {
 		this.registerDomEvent(this.scroller, "scroll", () => this.follow(), { passive: true });
 		this.registerDomEvent(this.scroller, "scrollend", () => {
 			/* A closed sidebar has no width, and so no place to read. */
-			if (this.scroller.clientWidth) this.remember(this.indexAt());
+			if (!this.scroller.clientWidth) return;
+			this.remember(this.indexAt());
+			this.follow();
 		});
 		/* A new width moves every space, but the scroller keeps its offset in
 		   pixels. This runs after layout and before paint, so nothing jumps. */
@@ -172,8 +189,15 @@ export class SpacesView extends ItemView {
 		this.track.querySelectorAll(":scope > .sidebar-spaces-stop").forEach((el) => el.remove());
 		spaces.forEach((space, i) => {
 			let pane = this.panes.get(space.id);
-			if (!pane) this.panes.set(space.id, (pane = this.addChild(new Pane(this, space))));
-			if (this.track.children[i] !== pane.el) this.track.insertBefore(pane.el, this.track.children[i] ?? null);
+			if (!pane) {
+				this.panes.set(space.id, (pane = this.addChild(new Pane(this, space))));
+				this.track.append(pane.el);
+				this.switcher.append(pane.tab);
+				pane.setCurrent(false);
+			}
+			/* An element moved in the page loses its scroll and starts its look anew;
+			   one given an order does not. */
+			pane.el.style.order = pane.tab.style.order = String(i);
 			pane.update(space);
 		});
 		/* The snap points are still markers, not the panes, so the panes can be
@@ -181,7 +205,6 @@ export class SpacesView extends ItemView {
 		spaces.forEach((_, i) => {
 			this.track.createDiv("sidebar-spaces-stop").style.insetInlineStart = `${(i * 100) / spaces.length}%`;
 		});
-		this.renderSwitcher();
 		this.hold();
 	}
 
@@ -194,9 +217,10 @@ export class SpacesView extends ItemView {
 		const i = this.plugin.settings.spaces.findIndex((space) => space.id === id);
 		if (i < 0) return;
 		/* Where it is going counts at once, so a resize or a new space on the
-		   way cannot send it back. The switcher follows the scroll. */
+		   way cannot send it back. */
 		this.remember(i);
 		if (!this.scroller.clientWidth) return this.light(i, i);
+		this.gliding = true;
 		const { win } = this.scroller;
 		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
@@ -241,6 +265,8 @@ export class SpacesView extends ItemView {
 		return Math.max(0, this.plugin.settings.spaces.findIndex((space) => space.id === this.current));
 	}
 
+	/* The icons as they are seen; in the page they stay in the order they were made. */
+	private tabs = () => this.plugin.settings.spaces.flatMap((space) => this.panes.get(space.id)?.tab ?? []);
 	private rtl = () => getComputedStyle(this.scroller).direction === "rtl";
 	private offset = (i: number) => i * this.scroller.clientWidth * (this.rtl() ? -1 : 1);
 	/* Where the scroller is, counted in spaces: 1.5 is halfway from the second to the third. */
@@ -252,8 +278,12 @@ export class SpacesView extends ItemView {
 		this.light(this.index(), this.index());
 	}
 
+	/* A swipe lights each space as it comes. A picked one is lit from the start,
+	   and those passed on the way are not. */
 	private follow(): void {
-		this.light(this.indexAt(), this.position());
+		const at = this.indexAt();
+		this.gliding &&= at !== this.index();
+		this.light(this.gliding ? this.index() : at, this.position());
 	}
 
 	private remember(i: number): void {
@@ -265,26 +295,20 @@ export class SpacesView extends ItemView {
 	   So does a switcher with more spaces than fit, to keep the current in sight. */
 	private light(active: number, position: number): void {
 		const { switcher } = this;
-		const tabs = switcher.querySelectorAll<HTMLElement>(".sidebar-spaces-tab");
+		const tabs = this.tabs();
 		if (switcher.scrollWidth > switcher.clientWidth && tabs.length > 1) {
 			const step = tabs[1].offsetLeft - tabs[0].offsetLeft;
 			switcher.scrollLeft = tabs[0].offsetLeft + position * step - (switcher.clientWidth - tabs[0].offsetWidth) / 2;
 		}
 		switcher.setCssProps({ "--sidebar-spaces-at": String(position) });
-		/* A swipe calls this all the way; the rest changes once per space. Tabs just
-		   made have no stop yet, so they always get theirs. */
+		/* A swipe calls this all the way; the rest changes once per space. */
 		if (tabs[active]?.tabIndex === 0) return;
-		tabs.forEach((el, i) => {
-			el.toggleClass("is-active", i === active);
-			el.setAttr("aria-selected", i === active);
-			el.tabIndex = i === active ? 0 : -1;
-		});
 		this.plugin.settings.spaces.forEach((space, i) => this.panes.get(space.id)?.setCurrent(i === active));
 	}
 
 	/* As tabs work elsewhere: Tab reaches the current one, arrows go on from there. */
 	private onSwitcherKey(evt: KeyboardEvent): void {
-		const tabs = [...this.switcher.querySelectorAll<HTMLElement>(".sidebar-spaces-tab")];
+		const tabs = this.tabs();
 		const at = tabs.indexOf(evt.target as HTMLElement);
 		if (at < 0) return;
 		const onward = this.rtl() ? -1 : 1;
@@ -296,17 +320,52 @@ export class SpacesView extends ItemView {
 		this.goTo(this.plugin.settings.spaces[to].id);
 	}
 
-	private renderSwitcher(): void {
-		this.switcher.empty();
-		for (const space of this.plugin.settings.spaces) {
-			const tab = this.switcher.createDiv({
-				cls: "sidebar-spaces-tab clickable-icon",
-				attr: { role: "tab", "aria-label": space.name, "data-tooltip-position": "top" },
+	/* The icon goes with the pointer, and those it passes make room. The order
+	   changes once, on letting go; back in its own place, that is only a click.
+	   A finger already holds for the menu and swipes to scroll, so it cannot drag. */
+	dragTab(press: PointerEvent, space: Space): void {
+		const { switcher } = this;
+		const tabs = this.tabs();
+		if (press.button || press.ctrlKey || press.pointerType === "touch" || tabs.length < 2) return;
+		const from = this.plugin.settings.spaces.indexOf(space);
+		const tab = tabs[from];
+		const step = tabs[1].offsetLeft - tabs[0].offsetLeft;
+		const start = press.clientX + switcher.scrollLeft;
+		let to = from;
+		tab.setPointerCapture(press.pointerId);
+		tab.onpointermove = (evt) => {
+			if (!tab.hasClass("is-dragged") && Math.abs(evt.clientX - press.clientX) < DRAG_SLOP_PX) return;
+			const by = Math.clamp((evt.clientX + switcher.scrollLeft - start) / step, -from, tabs.length - 1 - from);
+			to = from + Math.round(by);
+			switcher.addClass("is-sorting");
+			tab.addClass("is-dragged");
+			tabs.forEach((el, i) => {
+				const shift = i === from ? by : i > from && i <= to ? -1 : i < from && i >= to ? 1 : 0;
+				el.style.transform = `translateX(${shift * step}px)`;
 			});
-			setIcon(tab, space.icon);
-			tab.addEventListener("click", () => this.goTo(space.id));
-			tab.addEventListener("contextmenu", (evt) => this.showSpaceMenu(evt, space));
-		}
+			tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+			/* A tooltip in sight is placed again, and so goes along. */
+			setTooltip(tab, space.name, { placement: "top" });
+		};
+		tab.onlostpointercapture = () => {
+			const left = (el: HTMLElement) => el.getBoundingClientRect().left;
+			const seen = tabs.map(left);
+			tab.onpointermove = tab.onlostpointercapture = null;
+			switcher.removeClass("is-sorting");
+			tab.removeClass("is-dragged");
+			for (const el of tabs) el.style.removeProperty("transform");
+			if (to !== from) {
+				/* Settings that synced in during the drag have other spaces. */
+				if (this.plugin.settings.spaces[from] === space) void this.plugin.moveSpace(from, to);
+				/* Letting go also clicks, at once; after a move that is not meant. */
+				tab.addEventListener("click", (evt) => evt.stopImmediatePropagation(), { capture: true, signal: AbortSignal.timeout(0) });
+			}
+			/* From where each was seen to where it now belongs. */
+			tabs.forEach((el, i) => {
+				const by = seen[i] - left(el);
+				if (by) el.animate({ transform: [`translateX(${by}px)`, "none"] }, { duration: 150, easing: "ease-out" });
+			});
+		};
 	}
 
 	/* On a phone the pane sits in a drawer that a sideways swipe closes. A swipe

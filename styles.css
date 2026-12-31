@@ -131,7 +131,18 @@
   flex: none;
   padding: var(--size-2-3);
   opacity: 0.45;
-  transition: opacity 150ms ease-out;
+  transition: 150ms ease-out;
+  transition-property: opacity, color;
+}
+
+/* Only while one is dragged, so that a new order is not slid to twice. */
+.is-sorting .sidebar-spaces-tab.clickable-icon:not(.is-dragged) {
+  transition-property: opacity, color, transform;
+}
+
+.sidebar-spaces-tab.clickable-icon.is-dragged {
+  z-index: 1;
+  opacity: 1;
 }
 
 .sidebar-spaces-tab.clickable-icon.is-active {
@@ -1145,7 +1156,7 @@ body.is-phone:not(.is-native-sheet, .is-sidebar-web-view) .modal.sidebar-spaces-
 }
 
 /* Setting up a base needs only its filters, sorting and grouping. */
-.is-mobile .sidebar-spaces-embed :is(.bases-toolbar-search, .bases-toolbar-new-item-menu) {
+.sidebar-spaces-embed :is(.bases-toolbar-search, .bases-toolbar-new-item-menu) {
   display: none;
 }
 
