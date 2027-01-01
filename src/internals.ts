@@ -1,5 +1,6 @@
 /* Everything the plugin takes from Obsidian that is not in its public API, in
    one place. Each has a fallback, so losing one costs a nicety, not the list. */
+import { Platform } from "obsidian";
 import type { App, MarkdownPostProcessorContext, TAbstractFile, TFile, TFolder } from "obsidian";
 
 interface Draggable {
@@ -31,6 +32,7 @@ interface Internals {
 	dragManager?: DragManager;
 	viewRegistry?: { isExtensionRegistered?(extension: string): boolean };
 	vault: { getConfig?(key: string): unknown };
+	customCss?: { enableTranslucency?(): void; disableTranslucency?(): void };
 }
 
 const inside = (app: App) => app as unknown as Internals;
@@ -42,6 +44,22 @@ export const dragManager = (app: App) => inside(app).dragManager;
 export function isListed(app: App, file: TFile): boolean {
 	const { viewRegistry, vault } = inside(app);
 	return (viewRegistry?.isExtensionRegistered?.(file.extension) ?? true) || !!vault.getConfig?.("showUnsupportedFiles");
+}
+
+/* Obsidian can only make a window of glass on a Mac. */
+export function canBeGlass(app: App): boolean {
+	const { customCss } = inside(app);
+	return Platform.isDesktopApp && Platform.isMacOS && !!customCss?.enableTranslucency && !!customCss.disableTranslucency;
+}
+
+/* Does what the setting "Translucent window" does, without changing it. With that
+   on, the window is glass already and stays so. */
+export function setGlass(app: App, on: boolean): void {
+	const { customCss, vault } = inside(app);
+	if (!canBeGlass(app) || vault.getConfig?.("translucency")) return;
+	if (on === app.workspace.containerEl.doc.body.hasClass("is-translucent")) return;
+	if (on) customCss?.enableTranslucency?.();
+	else customCss?.disableTranslucency?.();
 }
 
 /* --- a base drawn from text ----------------------------------------------- */

@@ -7,6 +7,7 @@ import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
 import { allOptions, drawOption, PickList } from "./pick-list.ts";
 import type { Option } from "./pick-list.ts";
+import { StylePicker } from "./style-picker.ts";
 import type { SortBy } from "./tree.ts";
 
 type Update = (change: Partial<Omit<Space, "id">>) => unknown;
@@ -175,6 +176,7 @@ class SpaceEditor extends Component {
 			onIcon: (icon) => update({ icon }),
 			onName: (name) => name.trim() && update({ name: name.trim() }),
 		});
+		this.addChild(new StylePicker(plugin, identity.rowEl, space, update));
 		this.ready = this.addChild(new SourceEditor(plugin, el, space, update)).ready;
 	}
 }
@@ -187,8 +189,9 @@ function place(app: App, path: string): string {
 	return app.vault.getAbstractFileByPath(path) ? path : `${path} (not found)`;
 }
 
-/* A space's icon and name, as one field across the dialog. */
+/* A space's icon and name, as one field across the dialog. Its style goes at the end. */
 class IdentityField {
+	readonly rowEl: HTMLElement;
 	readonly nameEl: HTMLInputElement;
 	private iconEl: HTMLElement;
 
@@ -198,7 +201,7 @@ class IdentityField {
 		{ name, icon }: Pick<Space, "name" | "icon">,
 		on: { onIcon(icon: string): unknown; onName(name: string): unknown; onEnter?(): unknown },
 	) {
-		const rowEl = el.createDiv("sidebar-spaces-identity");
+		const rowEl = (this.rowEl = el.createDiv("sidebar-spaces-identity"));
 		this.iconEl = rowEl.createEl("button", { cls: "sidebar-spaces-icon-button", attr: { "aria-label": "Change icon" } });
 		this.iconEl.addEventListener("click", () =>
 			new IconPicker(app, (picked) => {
@@ -348,6 +351,7 @@ export class SpaceModal extends Modal {
 export class NewSpaceModal extends Modal {
 	private nameEl: HTMLInputElement | null = null;
 	private source: SourceEditor | null = null;
+	private style: StylePicker | null = null;
 
 	constructor(private plugin: SidebarSpacesPlugin) {
 		super(plugin.app);
@@ -398,6 +402,8 @@ export class NewSpaceModal extends Modal {
 			},
 			onEnter: () => void create(),
 		});
+		this.style = new StylePicker(plugin, identity.rowEl, space, update);
+		this.style.load();
 		contentEl.createDiv({ cls: "sidebar-spaces-hint", text: "What should this space show?" });
 		this.source = new SourceEditor(plugin, contentEl, space, update, (kind) => {
 			card = kind;
@@ -425,6 +431,7 @@ export class NewSpaceModal extends Modal {
 
 	onClose(): void {
 		this.source?.unload();
+		this.style?.unload();
 		this.contentEl.empty();
 	}
 }

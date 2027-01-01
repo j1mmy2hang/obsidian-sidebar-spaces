@@ -10,6 +10,7 @@ import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
 import { PathWatch } from "./path-watch.ts";
 import { SpaceList } from "./space-list.ts";
+import { wearStyle } from "./style.ts";
 
 export const VIEW_TYPE = "sidebar-spaces";
 const CURRENT_KEY = "sidebar-spaces-current";
@@ -117,6 +118,8 @@ export class SpacesView extends ItemView {
 	private current: string | null;
 	/* On the way to a space that was picked, not swiped to. */
 	private gliding = false;
+	/* The one being styled in a dialog. */
+	private styled: Space | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -161,6 +164,7 @@ export class SpacesView extends ItemView {
 		const resizer = new ResizeObserver(() => this.hold());
 		resizer.observe(this.scroller);
 		this.register(() => resizer.disconnect());
+		this.register(() => wearStyle(this.app));
 		this.guardDrawer();
 
 		const reloadIfBase = (file: { path: string }) => {
@@ -301,9 +305,23 @@ export class SpacesView extends ItemView {
 			switcher.scrollLeft = tabs[0].offsetLeft + position * step - (switcher.clientWidth - tabs[0].offsetWidth) / 2;
 		}
 		switcher.setCssProps({ "--sidebar-spaces-at": String(position) });
+		this.dress(position);
 		/* A swipe calls this all the way; the rest changes once per space. */
 		if (tabs[active]?.tabIndex === 0) return;
 		this.plugin.settings.spaces.forEach((space, i) => this.panes.get(space.id)?.setCurrent(i === active));
+	}
+
+	/* The window wears the style of the space in sight, and between two a blend of both. */
+	private dress(position: number): void {
+		const { spaces } = this.plugin.settings;
+		if (this.styled) return wearStyle(this.app, this.styled.style);
+		const i = Math.floor(position);
+		wearStyle(this.app, spaces[i]?.style, spaces[i + 1]?.style, position - i);
+	}
+
+	preview(space: Space | null): void {
+		this.styled = space;
+		this.dress(this.index());
 	}
 
 	/* As tabs work elsewhere: Tab reaches the current one, arrows go on from there. */

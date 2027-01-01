@@ -6,6 +6,7 @@ import { SpacesSettingTab } from "./settings.ts";
 import { ConfirmModal, NewSpaceModal, NotePicker, SpaceModal, SpacePicker } from "./space-editor.ts";
 import { HOVER_SOURCE } from "./space-list.ts";
 import { foldsKey, SpacesView, VIEW_TYPE } from "./spaces-view.ts";
+import type { SpaceStyle } from "./style.ts";
 import type { SortBy } from "./tree.ts";
 
 /* A space shows a folder as it is, the notes a base finds, or handpicked ones. */
@@ -13,6 +14,9 @@ export interface Space {
 	id: string;
 	name: string;
 	icon: string;
+	/* What the window's frame wears while the space is in sight. Without one it
+	   keeps the theme's own. */
+	style?: SpaceStyle;
 	kind: "folder" | "base" | "handpick";
 	/* Of the folder, or of the .base file. A base with no path is the space's own;
 	   a handpicked space has none. */
@@ -105,12 +109,37 @@ export default class SidebarSpacesPlugin extends Plugin {
 				await this.saveData(this.settings);
 				await this.reveal();
 			}
+			/* A pane out of sight is not made until it is opened, but its style is on
+			   the whole window. */
+			if (this.settings.spaces.some((space) => space.style)) {
+				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) void leaf.loadIfDeferred();
+			}
 			/* After layout, so the startup scan is not taken for renames. */
 			this.registerEvent(this.app.vault.on("rename", (file, old) => void this.followRename(file.path, old)));
 		});
 	}
 
+	/* The last save, to tell it from a change made elsewhere. */
+	private written = "";
+	private writing: Promise<void> = Promise.resolve();
+
+	saveData(data: unknown): Promise<void> {
+		this.written = JSON.stringify(data);
+		return (this.writing = super.saveData(data));
+	}
+
 	async onExternalSettingsChange(): Promise<void> {
+		/* Obsidian writes a file first and sets its time after. When it looks in
+		   between, it takes the plugin's own save for one from outside. So this
+		   reads the file once no save is under way. */
+		let last: Promise<void>;
+		let found: unknown;
+		do {
+			last = this.writing;
+			await last.catch(() => undefined);
+			found = await this.loadData();
+		} while (last !== this.writing);
+		if (JSON.stringify(found) === this.written) return;
 		/* It holds a space from the settings being replaced. */
 		this.dialog?.close();
 		for (const space of this.settings.spaces) this.removeCommand(`go-to-${space.id}`);
@@ -287,6 +316,11 @@ export default class SidebarSpacesPlugin extends Plugin {
 
 	syncViews(): void {
 		this.eachView((view) => view.sync());
+	}
+
+	/* Shows the style of a space that is being styled; null goes back to the one in sight. */
+	preview(space: Space | null): void {
+		this.eachView((view) => view.preview(space));
 	}
 
 	private eachView(run: (view: SpacesView) => void): void {

@@ -166,6 +166,94 @@
   box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
 }
 
+/* --- The style of a space --------------------------------------------------------
+
+   The frame (sidebars, ribbon, tab bar) becomes one sheet behind the notes, as
+   Obsidian has it for a translucent window: its parts are clear, and the sheet
+   alone has the color, the translucency and the grain. Notes and dialogs keep the
+   theme's own.
+
+   Only the hue and its strength come from the color. How light it is stays close to
+   the theme's, so text and lines are as clear as before with any color. */
+
+/* Light and dark specks, clear in between: the same on any color and on glass. */
+body {
+  --sidebar-spaces-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='1 0 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 120px;
+}
+
+.sidebar-spaces-styled {
+  --sidebar-spaces-lightness: 0.88;
+  /* The glass of macOS is a gray that soon dulls a light theme. */
+  --sidebar-spaces-clearest: 35%;
+  --sidebar-spaces-coarsest: 0.2;
+  --sidebar-spaces-solid: color-mix(in oklab, var(--background-secondary), oklch(from var(--sidebar-spaces-color) var(--sidebar-spaces-lightness) c h) calc(var(--sidebar-spaces-tint) * 70%));
+  --sidebar-spaces-sheet: color-mix(in srgb, transparent calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest)), var(--sidebar-spaces-solid));
+}
+
+.sidebar-spaces-styled.theme-dark {
+  --sidebar-spaces-lightness: 0.3;
+  --sidebar-spaces-clearest: 70%;
+  --sidebar-spaces-coarsest: 0.24;
+}
+
+/* There is no desktop behind a full screen. */
+.sidebar-spaces-styled.is-fullscreen {
+  --sidebar-spaces-sheet: var(--sidebar-spaces-solid);
+}
+
+.sidebar-spaces-styled :is(.app-container, .titlebar) {
+  --workspace-background-translucent: var(--sidebar-spaces-sheet);
+  --status-bar-background: var(--sidebar-spaces-solid);
+  background-color: var(--sidebar-spaces-sheet);
+}
+
+.sidebar-spaces-styled:not(.is-mobile) :is(
+  .workspace-split,
+  .workspace-tabs,
+  .workspace-tabs .workspace-tab-header-container,
+  .mod-sidedock .workspace-tabs .workspace-leaf,
+  .workspace-split.mod-primary-split .workspace-sidedock-vault-profile,
+  .workspace-ribbon.mod-primary.is-collapsed,
+  .workspace-ribbon.mod-primary
+) {
+  background-color: transparent;
+}
+
+.sidebar-spaces-styled .workspace-ribbon.mod-primary::before {
+  background-color: transparent;
+}
+
+/* This one is easier to clear by what Obsidian paints it with. */
+.sidebar-spaces-styled .sidebar-toggle-button {
+  --tab-container-background: transparent;
+  --sidebar-tab-container-background: transparent;
+}
+
+/* For what covers something else in there, and so cannot be clear. */
+.sidebar-spaces-styled :is(.mod-sidedock, .workspace-drawer) {
+  --background-secondary: var(--sidebar-spaces-solid);
+}
+
+.sidebar-spaces-styled .workspace-drawer {
+  --mobile-sidebar-background: var(--sidebar-spaces-solid);
+}
+
+/* The grain lies on the sheet and under all that is on it. On mobile the sheet is
+   the drawer. */
+.sidebar-spaces-styled:not(.is-mobile) .app-container::before,
+.sidebar-spaces-styled .workspace-drawer-inner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sidebar-spaces-noise);
+  opacity: calc(var(--sidebar-spaces-grain) * var(--sidebar-spaces-coarsest));
+  pointer-events: none;
+}
+
+.sidebar-spaces-styled :is(.horizontal-main-container, .workspace-drawer-inner > *) {
+  position: relative;
+}
+
 /* --- The list --------------------------------------------------------------- */
 
 .sidebar-spaces-list {
@@ -627,6 +715,211 @@ button.sidebar-spaces-icon-button:focus-visible {
   color: var(--text-faint);
 }
 
+/* --- The style picker */
+
+/* A palette until there is a style, then its color. */
+button.sidebar-spaces-style-button {
+  --icon-size: 18px;
+  flex: none;
+  width: 44px;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+}
+
+button.sidebar-spaces-style-button:is(:focus-visible, [aria-expanded="true"]) {
+  color: var(--text-normal);
+}
+
+@media (hover: hover) {
+  button.sidebar-spaces-style-button:hover {
+    background: transparent;
+    color: var(--text-normal);
+  }
+}
+
+.sidebar-spaces-style-dot {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sidebar-spaces-picked);
+}
+
+.has-style .sidebar-spaces-style-dot {
+  display: block;
+}
+
+.has-style > .sidebar-spaces-style-button > .svg-icon {
+  display: none;
+}
+
+/* A ring, set off from the dot, while its panel is open or the keyboard is on it. */
+button.sidebar-spaces-style-button:is(:focus-visible, [aria-expanded="true"]) > .sidebar-spaces-style-dot {
+  outline: 1.5px solid var(--sidebar-spaces-picked);
+  outline-offset: 2px;
+}
+
+button.sidebar-spaces-style-clear.clickable-icon {
+  --icon-size: var(--icon-s);
+  flex: none;
+  align-self: center;
+  height: auto;
+  margin-inline-end: calc(-1 * var(--size-4-1));
+  color: var(--text-faint);
+}
+
+.sidebar-spaces-identity:not(.has-style) .sidebar-spaces-style-clear {
+  display: none;
+}
+
+/* The window is the preview, so nothing dims it meanwhile. */
+.sidebar-spaces-dialog > .modal-bg {
+  transition: background-color 200ms ease-out;
+}
+
+.sidebar-spaces-dialog.is-styling > .modal-bg {
+  background-color: transparent;
+}
+
+.sidebar-spaces-style {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--size-4-6);
+  margin-top: var(--size-4-3);
+  padding: var(--size-4-4);
+  border-radius: var(--setting-items-radius, var(--radius-l));
+  background: var(--setting-items-background, var(--background-secondary));
+}
+
+/* Hue from side to side, and up from gray to vivid. */
+.sidebar-spaces-field {
+  position: relative;
+  height: 132px;
+  outline: none;
+  touch-action: none;
+}
+
+.sidebar-spaces-field canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* One knob for the field and the sliders. */
+.sidebar-spaces-style {
+  --sidebar-spaces-knob: 26px;
+  --sidebar-spaces-knob-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 28%);
+}
+
+.sidebar-spaces-knob {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--sidebar-spaces-knob);
+  height: var(--sidebar-spaces-knob);
+  border: 3px solid white;
+  border-radius: 50%;
+  background: var(--sidebar-spaces-picked);
+  box-shadow: var(--sidebar-spaces-knob-shadow);
+  translate: -50% -50%;
+}
+
+.sidebar-spaces-field:active .sidebar-spaces-knob {
+  scale: 1.12;
+}
+
+.sidebar-spaces-field:focus-visible .sidebar-spaces-knob {
+  outline: 2px solid var(--background-modifier-border-focus);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-spaces-knob {
+    transition: scale 150ms ease-out;
+  }
+}
+
+.sidebar-spaces-sliders {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: var(--size-4-2);
+}
+
+.sidebar-spaces-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.sidebar-spaces-slider > span {
+  flex: none;
+  width: 84px;
+}
+
+/* Each track shows what its slider does, from nothing to all of it. */
+.sidebar-spaces-slider-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--sidebar-spaces-knob);
+  border-radius: var(--sidebar-spaces-knob);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+
+.mod-tint > .sidebar-spaces-slider-track {
+  background: linear-gradient(to right, transparent, var(--sidebar-spaces-picked));
+}
+
+.mod-translucency > .sidebar-spaces-slider-track {
+  background:
+    linear-gradient(to right, var(--sidebar-spaces-picked), transparent),
+    repeating-conic-gradient(var(--background-modifier-border-hover) 0 25%, transparent 0 50%) 0 0 / 13px 13px;
+}
+
+.mod-grain > .sidebar-spaces-slider-track {
+  background: var(--sidebar-spaces-picked);
+}
+
+.mod-grain > .sidebar-spaces-slider-track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sidebar-spaces-noise);
+  opacity: 0.45;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000);
+  mask-image: linear-gradient(to right, transparent, #000);
+}
+
+.sidebar-spaces-slider input[type="range"] {
+  --slider-thumb-width: var(--sidebar-spaces-knob);
+  --slider-thumb-height: var(--sidebar-spaces-knob);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+.sidebar-spaces-slider input[type="range"]::-webkit-slider-thumb {
+  box-sizing: border-box;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: var(--sidebar-spaces-picked);
+  box-shadow: var(--sidebar-spaces-knob-shadow);
+}
+
 /* The panels of the dialog, one gap apart. */
 .sidebar-spaces-kinds,
 .sidebar-spaces-embed {
@@ -934,7 +1227,7 @@ button.sidebar-spaces-kind:focus-visible {
 }
 
 /* Obsidian pads every button on a tablet, which would squeeze these two. */
-.is-tablet .sidebar-spaces-modal button.sidebar-spaces-icon-button {
+.is-tablet .sidebar-spaces-modal button:is(.sidebar-spaces-icon-button, .sidebar-spaces-style-button, .sidebar-spaces-style-clear) {
   padding: 0;
 }
 
@@ -1065,6 +1358,16 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
 
 .is-phone .sidebar-spaces-identity {
   height: var(--touch-size-m);
+}
+
+/* The field over the sliders, each with a finger's room. */
+.is-phone .sidebar-spaces-style {
+  --sidebar-spaces-knob: 30px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-phone .sidebar-spaces-sliders {
+  gap: var(--size-4-4);
 }
 
 /* Cards are too much for the width: one switch with a part for each. */
