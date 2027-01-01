@@ -8,6 +8,7 @@ import type { Space } from "./main.ts";
 import { allOptions, drawOption, PickList } from "./pick-list.ts";
 import type { Option } from "./pick-list.ts";
 import { StylePicker } from "./style-picker.ts";
+import { nextStyle } from "./style.ts";
 import { SORT_NAMES } from "./tree.ts";
 import type { SortBy } from "./tree.ts";
 
@@ -344,9 +345,10 @@ export class NewSpaceModal extends Modal {
 
 	onOpen(): void {
 		const { app, contentEl, plugin } = this;
+		const style = nextStyle(plugin.settings.spaces.map((other) => other.style));
 		/* Kept here until "Create", then it becomes the space itself: an edit
 		   that Bases saves a moment late still lands in it. */
-		const space: Space = { id: "", name: "", icon: "", kind: "folder", path: "", view: "" };
+		const space: Space = { id: "", name: "", icon: "", kind: "folder", path: "", view: "", style };
 		let created = false;
 		let picked = false;
 		let card: Space["kind"] | null = null;
@@ -387,7 +389,7 @@ export class NewSpaceModal extends Modal {
 			},
 			onEnter: () => void create(),
 		});
-		this.style = new StylePicker(plugin, identity.rowEl, undefined, update);
+		this.style = new StylePicker(plugin, identity.rowEl, style, update);
 		this.style.load();
 		contentEl.createDiv({ cls: "sidebar-spaces-hint", text: "What should this space show?" });
 		this.source = new SourceEditor(plugin, contentEl, space, update, (kind) => {

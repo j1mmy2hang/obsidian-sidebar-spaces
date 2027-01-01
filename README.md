@@ -46,7 +46,7 @@ Your files stay where they are.
 - **Collapse or expand all folders or groups:** select the arrows beside the space's name, or right-click its icon.
 - **Pin a note or folder:** drag it to the top of a space, or right-click it and select **Pin**. Pins stay on top, above a line; drag them to change their order, or below the line to unpin.
 - **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
-- **Style a space:** edit the space and select the palette beside its name. Pick a color on the wheel or from
+- **Style a space:** a new space starts with a color of its own. To change it, edit the space and select the palette beside its name, or **×** to remove it. Pick a color on the wheel or from
   [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the
   sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain. Text stays readable whatever you pick.
   Styles blend as you swipe. On desktop your notes take on a trace of the color too, as tinted paper does. To keep them plain,

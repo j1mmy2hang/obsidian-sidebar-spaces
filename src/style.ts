@@ -36,6 +36,19 @@ export const FLEXOKI = [
 	{ name: "Magenta", color: "#CE5D97", hue: 350, vivid: 78 },
 ];
 
+/* What a new space starts with: the accent farthest from the colors of the other spaces.
+   Each of those pushes away, and more so from near, so that even with more spaces than
+   accents all are used evenly. The first of all is purple, where the wheel starts. */
+export function nextStyle(styles: (SpaceStyle | undefined)[]): SpaceStyle {
+	const seen = styles.flatMap((style) => (style?.tint ? huesOf(style) : []));
+	const others = seen.length ? seen : [FIRST_STYLE.hue + 180];
+	const apart = (a: number, b: number) => 180 - Math.abs(180 - (Math.abs(a - b) % 360));
+	const push = ({ hue }: { hue: number }) => others.reduce((sum, other) => sum + 1 / (1 + apart(hue, other)), 0);
+	const [, ...accents] = FLEXOKI;
+	const { hue, vivid } = accents.reduce((best, accent) => (push(accent) < push(best) ? accent : best));
+	return { ...FIRST_STYLE, hue, vivid };
+}
+
 /* Yellow is at its best light and blue darker, so the lightness goes with the hue,
    but less so near gray, which is the same whatever the hue. */
 export function colorOf(hue: number, vivid: number): string {
