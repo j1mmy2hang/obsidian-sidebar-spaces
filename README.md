@@ -36,10 +36,10 @@ Your files stay where they are.
 2. Select **Create a space**, then choose a folder, a base, or handpick notes.
 3. Add a few more, and swipe sideways in the sidebar to move between them. You can also click the icons at the bottom.
 
-- **Edit a space:** select the sliders beside its name.
-- **Add a space:** right-click an icon at the bottom. On mobile, touch and hold. You can edit the space there too.
+- **Edit a space:** select the sliders beside its name, or right-click its icon at the bottom.
+- **Add a space:** right-click an icon at the bottom and select **New space**. On mobile, touch and hold it.
 - **Hide the name or the buttons beside it, or move the buttons below it:** go to Settings → Sidebar Spaces.
-- **New note or folder:** in a folder space, select the buttons beside its name, as in the File Explorer.
+- **Add a new note or folder:** in a folder space, select the buttons beside its name.
 - **Handpick notes:** tick them while making or editing the space, or select **+** beside the space's name. You can also right-click the space's icon and select **Add note or folder**.
   To add the note you are in, run **Add current note to a space**.
 - **Sort a space:** select the sort button beside its name. A folder or handpicked space has the same options as the File Explorer.
@@ -47,11 +47,9 @@ Your files stay where they are.
 - **Collapse or expand all folders or groups:** select the arrows beside the space's name, or right-click its icon.
 - **Pin a note or folder:** drag it to the top of a space, or right-click it and select **Pin**. Pins stay on top, above a line; drag them to change their order, or below the line to unpin.
 - **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
-- **Style a space:** a new space starts with a color of its own. To change it, edit the space and select the palette beside its name, or **×** to remove it. Pick a color on the wheel or from
-  [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the
-  sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain. Text stays readable whatever you pick.
-  Styles blend as you swipe, and fade away while another sidebar tab is open. On desktop your notes take on a trace of the color too, as tinted paper does. To keep them plain,
-  select the page in the corner of the wheel.
+- **Style a space:** a new space starts with a color of its own. To change it, edit the space and select the palette beside its name, or **×** to remove it.
+  Pick a color on the wheel or from [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain (desktop only). Text stays readable whatever you pick.
+  On desktop, your notes take on a trace of the color too, as tinted paper does. To keep them plain, select the page in the corner of the wheel.
 - **Reorder spaces:** drag an icon sideways. On mobile, go to Settings → Sidebar Spaces.
 - **Delete a space:** go to Settings → Sidebar Spaces.
 - **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.

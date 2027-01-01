@@ -8,6 +8,16 @@
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+  /* Names are muted, what is current or pointed at is not, and all that goes with them
+     (buttons, arrows, other spaces, groups, properties) is the muted text at one
+     strength, in any space. */
+  --icon-opacity: 0.7;
+  --icon-opacity-hover: 1;
+  --icon-color-hover: var(--text-normal);
+  --icon-color-focused: var(--text-normal);
+  --text-faint: color-mix(in srgb, var(--text-muted) calc(var(--icon-opacity) * 100%), transparent);
+  --nav-collapse-icon-color: var(--text-muted);
+  --nav-tag-color: var(--text-faint);
 }
 
 /* No line of text ends on a word by itself. Only the style of wrapping, so a
@@ -108,14 +118,12 @@
   --sidebar-spaces-air: 7px;
 }
 
-/* The buttons in a row below the name, close enough to belong to it. An icon is drawn a
-   twelfth inside its box: the first starts where the name does, the last ends where the
-   list does. */
+/* The buttons in the middle of a row below the name, close enough to belong to it. */
 .has-actions-below .sidebar-spaces-head {
-  --sidebar-spaces-start: calc(var(--sidebar-spaces-air) + var(--icon-size) / 12);
   flex-wrap: wrap;
+  justify-content: center;
   row-gap: var(--size-4-1);
-  padding-inline: calc(var(--sidebar-spaces-edge) - var(--sidebar-spaces-start));
+  padding-inline: 0;
 }
 
 .is-mobile .has-actions-below .sidebar-spaces-head {
@@ -140,12 +148,7 @@
 
 .has-actions-below .sidebar-spaces-title {
   flex-basis: 100%;
-  padding-inline-start: var(--sidebar-spaces-start);
-}
-
-/* Edit is about the space, the others about its notes. */
-.has-actions-below .sidebar-spaces-action:last-child {
-  margin-inline-start: auto;
+  padding-inline-end: var(--sidebar-spaces-edge);
 }
 
 .has-no-names .sidebar-spaces-title,
@@ -160,8 +163,6 @@ button.sidebar-spaces-action.clickable-icon {
   width: auto;
   height: auto;
   padding: var(--sidebar-spaces-air);
-  color: var(--text-faint);
-  opacity: 1;
 }
 
 /* A finger needs all the height there is. */
@@ -174,16 +175,6 @@ button.sidebar-spaces-action.clickable-icon {
    they stand closer to have the same gaps. */
 button.sidebar-spaces-action.clickable-icon.mod-fold {
   margin-inline: calc(var(--icon-size) / -6);
-}
-
-button.sidebar-spaces-action.clickable-icon.has-active-menu {
-  color: var(--text-normal);
-}
-
-@media (hover: hover) {
-  button.sidebar-spaces-action.clickable-icon:hover {
-    color: var(--text-normal);
-  }
 }
 
 /* The room that the name or the buttons gave the first row. */
@@ -208,38 +199,29 @@ button.sidebar-spaces-action.clickable-icon.has-active-menu {
 .sidebar-spaces-tab.clickable-icon {
   flex: none;
   padding: var(--size-2-3);
-  opacity: 0.45;
   transition: 150ms ease-out;
-  transition-property: opacity, color, background-color;
+  transition-property: color, background-color;
 }
 
 /* Only while one is dragged, so that a new order is not slid to twice. */
 .is-sorting .sidebar-spaces-tab.clickable-icon:not(.is-dragged) {
-  transition-property: opacity, color, background-color, transform;
+  transition-property: color, background-color, transform;
 }
 
 .sidebar-spaces-tab.clickable-icon.is-dragged {
+  --icon-opacity: 1;
   z-index: 1;
-  opacity: 1;
 }
 
 .sidebar-spaces-tab.clickable-icon.is-active {
-  opacity: 1;
   color: var(--text-normal);
   background: var(--background-modifier-hover);
-}
-
-@media (hover: hover) {
-  .sidebar-spaces-tab.clickable-icon:hover {
-    opacity: 1;
-  }
 }
 
 /* Seen only when the keyboard got there. */
 .sidebar-spaces-title:focus-visible,
 button.sidebar-spaces-action.clickable-icon:focus-visible,
 .sidebar-spaces-tab.clickable-icon:focus-visible {
-  opacity: 1;
   outline: none;
   border-radius: var(--radius-s);
   box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
@@ -250,7 +232,8 @@ button.sidebar-spaces-action.clickable-icon:focus-visible,
    The frame (sidebars, ribbon, tab bar) becomes one sheet behind the notes, as
    Obsidian has it for a translucent window: its parts are clear, and the sheet
    alone has the color, the translucency and the grain. Dialogs keep the theme's own,
-   and notes take on no more than a trace of the color.
+   and notes take on no more than a trace of the color. On mobile the sheet is the
+   drawer, which has the color alone, and all outside of it stays as it is.
 
    No choice of color can make the frame hard to read: how light the sheet is stays
    within bounds for a dark and a light theme, and the text on it keeps its distance.
@@ -355,7 +338,7 @@ body {
   --sidebar-spaces-clearest: 0%;
 }
 
-.sidebar-spaces-styled :is(.app-container, .titlebar) {
+.sidebar-spaces-styled:not(.is-mobile) :is(.app-container, .titlebar) {
   --workspace-background-translucent: transparent;
   --sidebar-spaces-clear: transparent calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest));
   background: linear-gradient(to bottom right in oklab,
@@ -426,7 +409,8 @@ body {
 }
 
 /* These too are derived on the body, and so set again where the text is. */
-.sidebar-spaces-styled :is(.workspace-ribbon, .mod-sidedock, .workspace-tab-header-container, .sidebar-toggle-button, .status-bar, .workspace-drawer) {
+.sidebar-spaces-styled:not(.is-mobile) :is(.workspace-ribbon, .mod-sidedock, .workspace-tab-header-container, .sidebar-toggle-button, .status-bar),
+.sidebar-spaces-styled .workspace-drawer {
   --text-normal: var(--sidebar-spaces-seen-normal);
   --text-muted: var(--sidebar-spaces-seen-muted);
   --text-faint: var(--sidebar-spaces-seen-faint);
@@ -453,8 +437,9 @@ body {
   --vault-profile-color: var(--text-normal);
 }
 
-/* Nor are the arrows of folders, in faint, to be any fainter. They turn with the text. */
-.sidebar-spaces-inked :is(.mod-sidedock, .workspace-drawer) .tree-item-icon {
+/* In the panes of others, the arrows of folders are faint, and not to be any fainter.
+   They turn with the text. */
+.sidebar-spaces-inked :is(.mod-sidedock, .workspace-drawer) .workspace-leaf-content:not([data-type="sidebar-spaces"]) .tree-item-icon {
   --icon-opacity: 1;
 }
 
@@ -467,11 +452,6 @@ body {
   --divider-color: color-mix(in srgb, var(--text-normal) 11%, transparent);
   --background-modifier-border: var(--divider-color);
   --nav-indentation-guide-color: var(--divider-color);
-}
-
-/* Half clear, an icon would lose the distance just won. */
-.sidebar-spaces-inked .sidebar-spaces-tab.clickable-icon:not(.is-active, .is-dragged, :hover) {
-  opacity: 0.85;
 }
 
 .sidebar-spaces-styled:not(.is-mobile) :is(
@@ -506,10 +486,8 @@ body {
   --mobile-sidebar-background: var(--sidebar-spaces-solid);
 }
 
-/* The grain lies on the sheet and under all that is on it. On mobile the sheet is
-   the drawer. */
-.sidebar-spaces-styled:not(.is-mobile) .app-container::before,
-.sidebar-spaces-styled .workspace-drawer-inner::before {
+/* The grain lies on the sheet and under all that is on it. */
+.sidebar-spaces-styled:not(.is-mobile) .app-container::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -519,7 +497,7 @@ body {
   pointer-events: none;
 }
 
-.sidebar-spaces-styled :is(.horizontal-main-container, .workspace-drawer-inner > *) {
+.sidebar-spaces-styled:not(.is-mobile) .horizontal-main-container {
   position: relative;
 }
 
@@ -1189,6 +1167,15 @@ button.sidebar-spaces-corner.clickable-icon:disabled {
   padding: var(--sidebar-spaces-edge);
 }
 
+/* No grain there, so no dial. */
+.is-mobile .sidebar-spaces-style-rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-mobile .sidebar-spaces-dial {
+  display: none;
+}
+
 .sidebar-spaces-swatches {
   grid-column: 1 / -1;
   display: flex;
@@ -1767,11 +1754,6 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   height: 100%;
   padding: 0;
   background: transparent;
-  opacity: 0.7;
-}
-
-.is-phone .sidebar-spaces-tab.clickable-icon.is-active {
-  opacity: 1;
 }
 
 /* The capsule behind the current space. It goes where the swipe goes, and

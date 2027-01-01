@@ -44,7 +44,7 @@ export class SpacesSettingTab extends PluginSettingTab {
 					},
 					{
 						name: "Action button position",
-						visible: () => plugin.settings.showActions && plugin.canShowActions(),
+						visible: () => plugin.showsActions(),
 						control: { type: "dropdown", key: "actionPosition", options: { beside: "Beside the name", below: "Below the name" } },
 					},
 					{

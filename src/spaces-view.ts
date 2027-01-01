@@ -36,14 +36,10 @@ class Pane extends Component {
 	readonly tab: HTMLElement = createDiv({ cls: "sidebar-spaces-tab clickable-icon", attr: { role: "tab" } });
 	readonly list: SpaceList;
 	private titleEl: HTMLElement;
-	/* Beside the name. The first two are for a folder, the third for handpicked notes. */
-	private actions: HTMLElement[] = [];
-	private noteEl: HTMLElement;
-	private folderEl: HTMLElement;
-	private addEl: HTMLElement;
+	/* The buttons that go with the name. Some are only for one kind of space. */
+	private actions: { el: HTMLElement; only?: Space["kind"] }[] = [];
 	private sortEl: HTMLElement;
 	private foldEl: HTMLElement;
-	private editEl: HTMLElement;
 	/* Bases waits for its element to be laid out, so this is transparent
 	   rather than hidden. */
 	private queryEl: HTMLElement;
@@ -58,20 +54,25 @@ class Pane extends Component {
 		this.el = createDiv("sidebar-spaces-pane");
 		const headEl = this.el.createDiv("sidebar-spaces-head");
 		this.titleEl = headEl.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
-		const button = (label = "", icon = "") => {
+		const button = (label: string, icon: string, run: (evt: MouseEvent) => void, only?: Space["kind"]) => {
 			const el = headEl.createEl("button", { cls: "sidebar-spaces-action clickable-icon", attr: { "aria-label": label } });
 			setIcon(el, icon);
-			this.actions.push(el);
+			el.addEventListener("click", run);
+			this.actions.push({ el, only });
 			return el;
 		};
+		const inFolder = (make: (folder: TFolder, evt: MouseEvent) => Promise<void>) => (evt: MouseEvent) => {
+			const folder = view.app.vault.getAbstractFileByPath(this.space.path);
+			if (folder instanceof TFolder) void make(folder, evt);
+		};
 		/* As in the File Explorer, and in its order. */
-		this.noteEl = button("New note", "lucide-edit");
-		this.folderEl = button("New folder", "lucide-folder-plus");
-		this.addEl = button("Add note or folder", "lucide-plus");
-		this.sortEl = button("Sort by", "lucide-sort-asc");
-		this.foldEl = button();
+		button("New note", "lucide-edit", inFolder((folder, evt) => this.list.createNote(folder, Keymap.isModEvent(evt))), "folder");
+		button("New folder", "lucide-folder-plus", inFolder((folder) => this.list.createFolder(folder)), "folder");
+		button("Add note or folder", "lucide-plus", () => view.plugin.promptAddPick(this.space), "handpick");
+		this.sortEl = button("Sort by", "lucide-sort-asc", () => void this.sort());
+		this.foldEl = button("", "", () => this.list.toggleAll());
 		this.foldEl.addClass("mod-fold");
-		this.editEl = button("Edit space", "lucide-sliders-horizontal");
+		button("Edit space", "lucide-sliders-horizontal", () => view.plugin.editSpace(this.space));
 		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space), {
 			addMenuItems: (menu, file) => view.addFileItems(menu, this.space, file),
 			savePins: (pins) => void view.plugin.updateSpace(this.space, { pins }),
@@ -93,16 +94,6 @@ class Pane extends Component {
 			evt.preventDefault();
 			this.view.showSpaceMenu(this.titleEl, this.space);
 		});
-		const inFolder = (make: (folder: TFolder, evt: MouseEvent) => Promise<void>) => (evt: MouseEvent) => {
-			const folder = this.view.app.vault.getAbstractFileByPath(this.space.path);
-			if (folder instanceof TFolder) void make(folder, evt);
-		};
-		this.registerDomEvent(this.noteEl, "click", inFolder((folder, evt) => this.list.createNote(folder, Keymap.isModEvent(evt))));
-		this.registerDomEvent(this.folderEl, "click", inFolder((folder) => this.list.createFolder(folder)));
-		this.registerDomEvent(this.addEl, "click", () => this.view.plugin.promptAddPick(this.space));
-		this.registerDomEvent(this.sortEl, "click", () => void this.sort());
-		this.registerDomEvent(this.foldEl, "click", () => this.list.toggleAll());
-		this.registerDomEvent(this.editEl, "click", () => this.view.plugin.editSpace(this.space));
 		this.registerDomEvent(this.tab, "click", () => this.view.goTo(this.space.id));
 		this.registerDomEvent(this.tab, "contextmenu", (evt) => this.view.showSpaceMenu(evt, this.space));
 		this.registerDomEvent(this.tab, "pointerdown", (evt) => this.view.dragTab(evt, this.space));
@@ -115,8 +106,7 @@ class Pane extends Component {
 	update(space: Space): void {
 		this.space = space;
 		this.titleEl.setText(space.name);
-		for (const el of [this.noteEl, this.folderEl]) el.toggle(space.kind === "folder");
-		this.addEl.toggle(space.kind === "handpick");
+		for (const { el, only } of this.actions) if (only) el.toggle(only === space.kind);
 		this.list.setPins(space.pins ?? []);
 		setIcon(this.tab, space.icon);
 		setTooltip(this.tab, space.name, { placement: "top" });
@@ -131,7 +121,7 @@ class Pane extends Component {
 	setCurrent(current: boolean): void {
 		this.tab.toggleClass("is-active", current);
 		this.tab.setAttr("aria-selected", current);
-		for (const el of [this.tab, this.titleEl, ...this.actions, this.list.scrollEl]) el.tabIndex = current ? 0 : -1;
+		for (const el of [this.tab, this.titleEl, ...this.actions.map(({ el }) => el), this.list.scrollEl]) el.tabIndex = current ? 0 : -1;
 	}
 
 	/* A base sorts itself, by any property, and has its own popup for that. Where that
@@ -160,11 +150,11 @@ class Pane extends Component {
 	reload(): void {
 		if (this.source) this.removeChild(this.source);
 		const { app } = this.view;
-		const { kind, path, view, picks = [], sort } = this.space;
+		const { kind, path, picks = [], sort } = this.space;
 		const edits = sort === "byModifiedTime" || sort === "byModifiedTimeReverse";
 		const problem = (message: string) => this.list.setProblem(message);
 		const start = () => {
-			if (kind === "base") return new SpaceQuery(app, this.queryEl, this.space, view, (groups) => this.list.setContent({ kind, groups }), problem);
+			if (kind === "base") return new SpaceQuery(app, this.queryEl, this.space, (groups) => this.list.setContent({ kind, groups }), problem);
 			if (kind === "handpick") return new PathWatch(app, picks, edits, (files) => this.list.setContent({ kind, files, sort }));
 			return new PathWatch(app, [path], edits, ([folder]) => {
 				if (folder instanceof TFolder) this.list.setContent({ kind, folder, sort });
@@ -262,10 +252,10 @@ export class SpacesView extends ItemView {
 	/* Makes the pane match the settings. Spaces that stay keep their list. */
 	sync(): void {
 		if (!this.track) return;
-		const { spaces, noteStyle, showName, showActions, actionPosition } = this.plugin.settings;
+		const { spaces, noteStyle, showName, actionPosition } = this.plugin.settings;
 		this.contentEl.toggleClass("is-spacious", noteStyle === "spacious");
 		this.contentEl.toggleClass("has-no-names", !showName);
-		this.contentEl.toggleClass("has-no-actions", !showActions || !this.plugin.canShowActions());
+		this.contentEl.toggleClass("has-no-actions", !this.plugin.showsActions());
 		this.contentEl.toggleClass("has-actions-below", actionPosition === "below");
 		this.contentEl.toggleClass("has-no-spaces", spaces.length === 0);
 		this.contentEl.style.setProperty("--spaces", String(Math.max(1, spaces.length)));

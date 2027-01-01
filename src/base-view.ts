@@ -17,6 +17,10 @@ const SINK_KEY = "sidebarSpacesSink";
 /* What a new space of its own starts from: every note. */
 export const EMPTY_BASE = `views:\n  - type: ${BASES_VIEW_TYPE}\n    name: Space\n`;
 
+/* Where a base is, in a .base file or, without a path, in `base` itself; and which of
+   its views to show. */
+type BaseSource = Pick<Space, "path" | "view" | "base">;
+
 type Sink = (groups: Group[]) => void;
 const sinks = new Map<string, Sink>();
 let nextSink = 0;
@@ -83,7 +87,7 @@ function fenced(source: string): string {
 /* Draws the base of a space, toolbar and all. A .base file is an ordinary embed, which
    Bases saves itself; the text of a space's own base goes to `save`. Says whether edits
    reach what the space shows. */
-export async function renderEditable(app: App, { path, view, base = EMPTY_BASE }: BaseSource & Pick<Space, "view">, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
+export async function renderEditable(app: App, { path, view, base = EMPTY_BASE }: BaseSource, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
 	if (path) {
 		/* With one of these in its name, a view cannot be linked to. */
 		const linked = /[[\]|#^]/.test(view) ? "" : view;
@@ -99,13 +103,13 @@ export async function renderEditable(app: App, { path, view, base = EMPTY_BASE }
 /* Opens the popup Bases sorts with at `el`, which is a button, and says whether it could.
    The popup hangs from a button in the toolbar of a base. So a base is drawn out of sight
    for as long as it is open, and that button goes right under `el`. */
-export async function openSort(app: App, space: BaseSource & Pick<Space, "view">, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
+export async function openSort(app: App, source: BaseSource, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
 	/* Already open, it closes by itself on a click outside of it, as this one is. */
 	if (el.querySelector(".sidebar-spaces-sorter")) return true;
 	const host = el.createDiv("sidebar-spaces-sorter");
 	const drawn = owner.addChild(new Component());
 	drawn.register(() => host.remove());
-	const saves = await renderEditable(app, space, host.createDiv(), drawn, save);
+	const saves = await renderEditable(app, source, host.createDiv(), drawn, save);
 	/* An embed is there a little later. */
 	let button: HTMLElement | null = null;
 	for (let i = 0; saves && i < 60 && !(button = host.querySelector(".bases-toolbar-sort-menu .text-icon-button")); i++) await sleep(16);
@@ -141,9 +145,6 @@ interface BaseConfig {
 	views?: { type?: string; name?: string }[];
 }
 
-/* Where a base is: in a .base file, or, without a path, in `base` itself. */
-type BaseSource = Pick<Space, "path" | "base">;
-
 async function readBase(app: App, { path, base }: BaseSource): Promise<BaseConfig | null> {
 	const file = path ? app.vault.getFileByPath(path) : null;
 	if (path && !file) return null;
@@ -171,7 +172,6 @@ export class SpaceQuery extends Component {
 		private app: App,
 		private hostEl: HTMLElement,
 		private from: BaseSource,
-		private view: string,
 		private onResults: Sink,
 		private onProblem: (message: string) => void,
 	) {
@@ -185,15 +185,15 @@ export class SpaceQuery extends Component {
 	}
 
 	private async run(): Promise<void> {
-		const { path } = this.from;
+		const { path, view: wanted } = this.from;
 		const name = path ? path.slice(path.lastIndexOf("/") + 1) : "This space's base";
 		let source: string;
 		try {
 			const base = await readBase(this.app, this.from);
 			if (!base) return this.fail(`${path} is missing.`);
 			const views = base.views ?? [];
-			const view = this.view ? views.find((v) => v.name === this.view) : (views[0] ?? {});
-			if (!view) return this.fail(`${name} has no view named “${this.view}”.`);
+			const view = wanted ? views.find((v) => v.name === wanted) : (views[0] ?? {});
+			if (!view) return this.fail(`${name} has no view named “${wanted}”.`);
 			source = stringifyYaml({
 				...base,
 				views: [{ ...view, name: view.name ?? "Space", type: BASES_VIEW_TYPE, [SINK_KEY]: this.key }],

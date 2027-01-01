@@ -47,6 +47,7 @@ export class StylePicker extends Component {
 	private sliders: ["tint" | "translucency", HTMLInputElement][] = [];
 	private dialEl: HTMLElement;
 	private dialDots: HTMLElement[];
+
 	constructor(
 		private plugin: SidebarSpacesPlugin,
 		private rowEl: HTMLElement,

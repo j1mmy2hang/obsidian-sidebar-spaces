@@ -81,7 +81,7 @@ export interface Look {
 	/* All that is a number, by the names that styles.css has for them. */
 	amounts: Record<string, number>;
 	/* The theme's own, as with no style or one that shows nothing. */
-	bare?: boolean;
+	bare: boolean;
 }
 
 /* No style is nothing of everything, which is where a style fades to. */
@@ -98,12 +98,13 @@ export function lookOf(style = BARE): Look {
 	/* At most it is as much as the paper of Flexoki has, which is yellow. The eye takes that
 	   for paper, and blue for a color, so the farther from yellow the less. */
 	const trace = tinge * (0.012 + 0.004 * Math.cos(angle - (95 * Math.PI) / 180));
+	const bare = !tint && !translucency && !grain;
 	const solid = (color: string) =>
-		`oklch(from color-mix(in oklab, var(--sidebar-spaces-base), ${color} calc(${tint / 100} * var(--sidebar-spaces-deepest))) var(--sidebar-spaces-level) c h)`;
+		bare ? "var(--sidebar-spaces-base)" : `oklch(from color-mix(in oklab, var(--sidebar-spaces-base), ${color} calc(${tint / 100} * var(--sidebar-spaces-deepest))) var(--sidebar-spaces-level) c h)`;
 	/* What the trace adds to the color of the notes, in oklab. */
 	const [a, b] = [trace * Math.cos(angle), trace * Math.sin(angle)];
 	const amounts = { translucency: translucency / 100, grain: grain / 100, tinge, "tinge-a": a, "tinge-b": b };
-	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, amounts, bare: !tint && !translucency && !grain };
+	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, amounts, bare };
 }
 
 /* Straight from one to the other, `onward` from 0 to 1. It blends what is seen: blending
@@ -115,11 +116,12 @@ export function blend(from: Look, to: Look, onward: number): Look {
 		solids: from.solids.map((solid, i) => `color-mix(in oklab, ${solid}, ${to.solids[i]} ${onward * 100}%)`),
 		ink: to.ink,
 		amounts: Object.fromEntries(Object.entries(from.amounts).map(([name, amount]) => [name, amount + (to.amounts[name] - amount) * onward])),
+		bare: from.bare && to.bare,
 	};
 }
 
 /* What shows the sheet, which on mobile is the drawer, and the notes, which change with it. */
-const SHEET = ".app-container, .titlebar, .status-bar, .workspace-drawer, .workspace-drawer-inner, .workspace-split.mod-root";
+const SHEET = ".app-container, .titlebar, .status-bar, .workspace-drawer, .workspace-split.mod-root";
 
 /* Puts one look on the sheet and one on the text. The sheet changes all the way from a
    space to the next, so its look is only on the few elements that show it. What is on

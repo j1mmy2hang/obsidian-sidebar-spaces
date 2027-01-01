@@ -342,6 +342,10 @@ export default class SidebarSpacesPlugin extends Plugin {
 		return showName || actionPosition === "below";
 	}
 
+	showsActions(): boolean {
+		return this.settings.showActions && this.canShowActions();
+	}
+
 	syncViews(): void {
 		this.eachView((view) => view.sync());
 	}
