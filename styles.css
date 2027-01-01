@@ -173,38 +173,135 @@
    alone has the color, the translucency and the grain. Notes and dialogs keep the
    theme's own.
 
-   Only the hue and its strength come from the color. How light it is stays close to
-   the theme's, so text and lines are as clear as before with any color. */
+   No choice of color can make the frame hard to read: how light the sheet is stays
+   within bounds for a dark and a light theme, and the text on it keeps its distance.
+   At the worst, names have a contrast of 4.5 and faint text of 3. */
 
 /* Light and dark specks, clear in between: the same on any color and on glass. */
 body {
   --sidebar-spaces-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='1 0 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 120px;
 }
 
+/* What changes with every step between two spaces. None of it goes down the page by
+   itself, or each step would have all of the page worked out anew. */
+@property --sidebar-spaces-solid-start { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-solid-middle { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-solid-end { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-ink { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-translucency { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-grain { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-clear { syntax: "*"; inherits: false; }
+
+/* `l` is the lightness of the color that each of these is put to. */
 .sidebar-spaces-styled {
-  --sidebar-spaces-lightness: 0.88;
-  /* The glass of macOS is a gray that soon dulls a light theme. */
-  --sidebar-spaces-clearest: 35%;
+  --sidebar-spaces-level: clamp(0.92, l, 0.97);
+  --sidebar-spaces-normal: min(l, 0.3 - 0.1 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-muted: min(l, 0.42 - 0.2 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-faint: min(l, 0.53 - 0.19 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-deepest: 50%;
   --sidebar-spaces-coarsest: 0.2;
-  --sidebar-spaces-solid: color-mix(in oklab, var(--background-secondary), oklch(from var(--sidebar-spaces-color) var(--sidebar-spaces-lightness) c h) calc(var(--sidebar-spaces-tint) * 70%));
-  --sidebar-spaces-sheet: color-mix(in srgb, transparent calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest)), var(--sidebar-spaces-solid));
+  --sidebar-spaces-clearest: 70%;
+  /* About the gray of the glass, for what has to look like it but be solid. */
+  --sidebar-spaces-behind: var(--background-secondary);
+  --sidebar-spaces-base: var(--background-secondary);
+  --sidebar-spaces-solid: var(--sidebar-spaces-solid-middle);
+  /* Text takes on a little of the color, as in Zen, so that it belongs to the sheet. */
+  --sidebar-spaces-text-normal: oklch(from color-mix(in oklab, var(--text-normal), var(--sidebar-spaces-ink)) var(--sidebar-spaces-normal) c h);
+  --sidebar-spaces-text-muted: oklch(from color-mix(in oklab, var(--text-muted), var(--sidebar-spaces-ink)) var(--sidebar-spaces-muted) c h);
+  --sidebar-spaces-text-faint: oklch(from color-mix(in oklab, var(--text-faint), var(--sidebar-spaces-ink)) var(--sidebar-spaces-faint) c h);
+  --sidebar-spaces-text-accent: oklch(from var(--text-accent) var(--sidebar-spaces-faint) c h);
 }
 
 .sidebar-spaces-styled.theme-dark {
-  --sidebar-spaces-lightness: 0.3;
-  --sidebar-spaces-clearest: 70%;
-  --sidebar-spaces-coarsest: 0.24;
+  --sidebar-spaces-level: clamp(0.2, l, 0.3);
+  --sidebar-spaces-normal: max(l, 0.88 + 0.1 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-muted: max(l, 0.76 + 0.2 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-faint: max(l, 0.63 + 0.21 * var(--sidebar-spaces-translucency));
+  --sidebar-spaces-deepest: 70%;
+  /* Specks stand out more on dark, so this looks as coarse as 0.2 does on light. */
+  --sidebar-spaces-coarsest: 0.18;
+  --sidebar-spaces-clearest: 60%;
 }
 
-/* There is no desktop behind a full screen. */
-.sidebar-spaces-styled.is-fullscreen {
-  --sidebar-spaces-sheet: var(--sidebar-spaces-solid);
+/* The glass goes by the theme of macOS, which can be the opposite of Obsidian's, as
+   after its command to toggle light and dark. The sheet then turns gray as it clears,
+   so it clears less. */
+@media (prefers-color-scheme: dark) {
+  .sidebar-spaces-styled.theme-light {
+    --sidebar-spaces-clearest: 40%;
+    --sidebar-spaces-behind: #4b4b4b;
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  .sidebar-spaces-styled.theme-dark {
+    --sidebar-spaces-clearest: 30%;
+    --sidebar-spaces-behind: #e5e5e5;
+  }
+}
+
+/* There is no desktop behind a full screen, and glass only on a Mac. */
+.sidebar-spaces-styled:is(.is-fullscreen, :not(.is-translucent)) {
+  --sidebar-spaces-clearest: 0%;
 }
 
 .sidebar-spaces-styled :is(.app-container, .titlebar) {
-  --workspace-background-translucent: var(--sidebar-spaces-sheet);
-  --status-bar-background: var(--sidebar-spaces-solid);
-  background-color: var(--sidebar-spaces-sheet);
+  --workspace-background-translucent: transparent;
+  --sidebar-spaces-clear: transparent calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest));
+  background: linear-gradient(to bottom right in oklab,
+    color-mix(in srgb, var(--sidebar-spaces-clear), var(--sidebar-spaces-solid-start)),
+    color-mix(in srgb, var(--sidebar-spaces-clear), var(--sidebar-spaces-solid-middle)),
+    color-mix(in srgb, var(--sidebar-spaces-clear), var(--sidebar-spaces-solid-end)));
+}
+
+/* Solid, as text passes under it, but no stronger than the sheet around it. */
+.sidebar-spaces-styled .status-bar {
+  --status-bar-background: color-mix(in srgb, var(--sidebar-spaces-solid-end), var(--sidebar-spaces-behind) calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest)));
+}
+
+/* Obsidian derives these on the body, so each is set again where the text is. */
+.sidebar-spaces-styled :is(.workspace-ribbon, .mod-sidedock, .workspace-tab-header-container, .sidebar-toggle-button, .status-bar, .workspace-drawer) {
+  --text-normal: var(--sidebar-spaces-text-normal);
+  --text-muted: var(--sidebar-spaces-text-muted);
+  --text-faint: var(--sidebar-spaces-text-faint);
+  --text-accent: var(--sidebar-spaces-text-accent);
+  --icon-color-active: var(--text-accent);
+  --nav-item-color-highlighted: var(--text-accent);
+  --tag-color: var(--text-accent);
+  --tag-color-hover: var(--text-accent);
+  --icon-color: var(--text-muted);
+  --icon-color-hover: var(--text-normal);
+  --icon-color-focused: var(--text-normal);
+  --nav-item-color: var(--text-muted);
+  --nav-item-color-hover: var(--text-normal);
+  --nav-item-color-active: var(--text-normal);
+  --nav-item-color-selected: var(--text-normal);
+  --nav-tag-color: var(--text-faint);
+  --nav-collapse-icon-color: var(--text-faint);
+  --tab-text-color: var(--text-muted);
+  --tab-text-color-active: var(--text-muted);
+  --tab-text-color-focused: var(--text-muted);
+  --tab-text-color-focused-active: var(--text-muted);
+  --tab-text-color-focused-active-current: var(--text-normal);
+  --status-bar-text-color: var(--text-muted);
+  --vault-profile-color: var(--text-normal);
+}
+
+/* Nor are the arrows of folders, in faint, to be any fainter. */
+.sidebar-spaces-styled :is(.mod-sidedock, .workspace-drawer) .tree-item-icon {
+  --icon-opacity: 1;
+}
+
+/* Lines are a little of the text, so they show on any color. */
+.sidebar-spaces-styled :is(.workspace-ribbon, .mod-sidedock, .workspace-drawer) {
+  --divider-color: color-mix(in srgb, var(--sidebar-spaces-text-normal) 11%, transparent);
+  --background-modifier-border: var(--divider-color);
+  --nav-indentation-guide-color: var(--divider-color);
+}
+
+/* Half clear, an icon would lose the distance just won. */
+.sidebar-spaces-styled .sidebar-spaces-tab.clickable-icon:not(.is-active, .is-dragged, :hover) {
+  opacity: 0.85;
 }
 
 .sidebar-spaces-styled:not(.is-mobile) :is(
@@ -235,6 +332,7 @@ body {
 }
 
 .sidebar-spaces-styled .workspace-drawer {
+  --sidebar-spaces-solid: var(--sidebar-spaces-solid-middle);
   --mobile-sidebar-background: var(--sidebar-spaces-solid);
 }
 
@@ -246,6 +344,7 @@ body {
   position: absolute;
   inset: 0;
   background: var(--sidebar-spaces-noise);
+  --sidebar-spaces-grain: inherit;
   opacity: calc(var(--sidebar-spaces-grain) * var(--sidebar-spaces-coarsest));
   pointer-events: none;
 }
@@ -671,17 +770,20 @@ body {
   border-color: var(--background-modifier-border-focus);
 }
 
-button.sidebar-spaces-icon-button {
+button:is(.sidebar-spaces-icon-button, .sidebar-spaces-style-button) {
   --icon-size: 18px;
   flex: none;
   width: 44px;
   height: auto;
   padding: 0;
   border: none;
-  border-inline-end: 1px solid var(--background-modifier-border);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+button.sidebar-spaces-icon-button {
+  border-inline-end: 1px solid var(--background-modifier-border);
   color: var(--text-normal);
 }
 
@@ -715,19 +817,10 @@ button.sidebar-spaces-icon-button:focus-visible {
   color: var(--text-faint);
 }
 
-/* --- The style picker */
+/* --- The style picker ------------------------------------------------------------- */
 
 /* A palette until there is a style, then its color. */
 button.sidebar-spaces-style-button {
-  --icon-size: 18px;
-  flex: none;
-  width: 44px;
-  height: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
   color: var(--text-faint);
 }
 
@@ -747,7 +840,7 @@ button.sidebar-spaces-style-button:is(:focus-visible, [aria-expanded="true"]) {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--sidebar-spaces-picked);
+  background: linear-gradient(to bottom right in oklab, var(--sidebar-spaces-picked) 25%, var(--sidebar-spaces-other) 75%);
 }
 
 .has-style .sidebar-spaces-style-dot {
@@ -787,34 +880,72 @@ button.sidebar-spaces-style-clear.clickable-icon {
 }
 
 .sidebar-spaces-style {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  --sidebar-spaces-knob: 28px;
+  --sidebar-spaces-knob-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 28%);
+  /* Held, the handles turn from white to clear, like the liquid glass of iOS. */
+  --sidebar-spaces-glass: rgb(255 255 255 / 6%);
+  --sidebar-spaces-glass-rim:
+    0 0 0 0.5px rgb(0 0 0 / 15%),
+    0 3px 8px rgb(0 0 0 / 25%),
+    inset 0 0 2px 0.5px rgb(255 255 255 / 35%),
+    inset 1px 1px 1px -0.5px rgb(255 255 255 / 90%),
+    inset -1px -1px 1px -0.5px rgb(255 255 255 / 70%);
+  /* The lens. Each pixel shows another one, which the picture in it points to: red for
+     how far across, green for how far down. The blurred middle points nowhere, so only
+     the rim bends. It stretches to its handle. Where a browser cannot do this, the glass
+     is just clear. */
+  --sidebar-spaces-lens: url("data:image/svg+xml,\
+<svg xmlns='http://www.w3.org/2000/svg'>\
+  <filter id='lens' x='0' y='0' width='1' height='1' primitiveUnits='objectBoundingBox' color-interpolation-filters='sRGB'>\
+    <feImage x='0' y='0' width='1' height='1' preserveAspectRatio='none' href='data:image/svg+xml,\
+      &lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;16&quot; height=&quot;38&quot;\
+        style=&quot;background: linear-gradient(90deg, red, black), linear-gradient(lime, black); background-blend-mode: screen&quot;>\
+        &lt;rect x=&quot;3&quot; y=&quot;3&quot; width=&quot;10&quot; height=&quot;32&quot; rx=&quot;5&quot; fill=&quot;olive&quot; style=&quot;filter: blur(2px)&quot;/>\
+      &lt;/svg>'/>\
+    <feDisplacementMap in='SourceGraphic' scale='0.6' xChannelSelector='R' yChannelSelector='G'/>\
+    <feGaussianBlur stdDeviation='0.016 0.007'/>\
+  </filter>\
+</svg>#lens");
+  /* Side by side, or the wheel on top where that is too narrow. */
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  /* The dots of the wheel and of the dial end this far inside their boxes, and all the
+     rest lines up with the dots. */
+  --sidebar-spaces-edge: 5px;
   gap: var(--size-4-6);
   margin-top: var(--size-4-3);
-  padding: var(--size-4-4);
+  padding: var(--size-4-4) var(--size-4-5);
   border-radius: var(--setting-items-radius, var(--radius-l));
   background: var(--setting-items-background, var(--background-secondary));
+  /* The tracks are drawn from left to right, so the sliders go that way too. */
+  direction: ltr;
+  /* The lens on the sliders may only look at this panel. If it looks through to a
+     translucent window, the window's color piles up on itself and turns solid. */
+  will-change: opacity;
 }
 
-/* Hue from side to side, and up from gray to vivid. */
 .sidebar-spaces-field {
+  flex: none;
   position: relative;
-  height: 132px;
+  width: 190px;
+}
+
+/* Hue goes around, and from the middle out it gets more vivid. */
+.sidebar-spaces-wheel {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
   outline: none;
   touch-action: none;
 }
 
-.sidebar-spaces-field canvas {
+.sidebar-spaces-wheel canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-/* One knob for the field and the sliders. */
-.sidebar-spaces-style {
-  --sidebar-spaces-knob: 26px;
-  --sidebar-spaces-knob-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 28%);
+  pointer-events: none;
 }
 
 .sidebar-spaces-knob {
@@ -830,16 +961,87 @@ button.sidebar-spaces-style-clear.clickable-icon {
   translate: -50% -50%;
 }
 
-.sidebar-spaces-field:active .sidebar-spaces-knob {
-  scale: 1.12;
+/* The ones that go along with the main one, which is the first. */
+.sidebar-spaces-knob + .sidebar-spaces-knob {
+  width: 18px;
+  height: 18px;
+  border-width: 2.5px;
 }
 
-.sidebar-spaces-field:focus-visible .sidebar-spaces-knob {
+.sidebar-spaces-knob:active {
+  scale: 1.1;
+}
+
+.sidebar-spaces-wheel:focus-visible canvas + .sidebar-spaces-knob {
   outline: 2px solid var(--background-modifier-border-focus);
 }
 
+/* In the corners that a round wheel leaves. */
+button.sidebar-spaces-dots.clickable-icon {
+  --icon-size: var(--icon-s);
+  position: absolute;
+  bottom: calc(var(--sidebar-spaces-edge) + 13px);
+  left: 0;
+  translate: 0 50%;
+  height: auto;
+  padding: var(--size-2-2);
+}
+
+button.sidebar-spaces-dots.clickable-icon:last-child {
+  left: auto;
+  right: 0;
+}
+
+button.sidebar-spaces-dots.clickable-icon:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* The presets over the sliders, and the dial beside those. */
+.sidebar-spaces-style-rows {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: end;
+  gap: 33px 29px;
+  padding: var(--sidebar-spaces-edge);
+}
+
+.sidebar-spaces-swatches {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-inline: 3px 16px;
+}
+
+button.sidebar-spaces-swatch {
+  flex: 0 1 24px;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--sidebar-spaces-picked);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 15%);
+}
+
+button.sidebar-spaces-swatch:is(.is-selected, :focus-visible) {
+  outline: 1.5px solid var(--sidebar-spaces-picked);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  button.sidebar-spaces-swatch:hover {
+    background: var(--sidebar-spaces-picked);
+    scale: 1.15;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar-spaces-knob {
+  :is(.sidebar-spaces-knob, button.sidebar-spaces-swatch) {
     transition: scale 150ms ease-out;
   }
 }
@@ -847,77 +1049,147 @@ button.sidebar-spaces-style-clear.clickable-icon {
 .sidebar-spaces-sliders {
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
-  gap: var(--size-4-2);
-}
-
-.sidebar-spaces-slider {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-3);
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-}
-
-.sidebar-spaces-slider > span {
-  flex: none;
-  width: 84px;
+  justify-content: center;
+  gap: 21px;
+  padding-bottom: 2px;
 }
 
 /* Each track shows what its slider does, from nothing to all of it. */
-.sidebar-spaces-slider-track {
+.sidebar-spaces-slider {
   position: relative;
-  flex: 1;
-  min-width: 0;
-  height: var(--sidebar-spaces-knob);
-  border-radius: var(--sidebar-spaces-knob);
-  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
-  overflow: clip;
-  overflow-clip-margin: 8px;
+  height: 26px;
+  border-radius: 13px;
 }
 
-.mod-tint > .sidebar-spaces-slider-track {
-  background: linear-gradient(to right, transparent, var(--sidebar-spaces-picked));
-}
-
-.mod-translucency > .sidebar-spaces-slider-track {
-  background:
-    linear-gradient(to right, var(--sidebar-spaces-picked), transparent),
-    repeating-conic-gradient(var(--background-modifier-border-hover) 0 25%, transparent 0 50%) 0 0 / 13px 13px;
-}
-
-.mod-grain > .sidebar-spaces-slider-track {
-  background: var(--sidebar-spaces-picked);
-}
-
-.mod-grain > .sidebar-spaces-slider-track::before {
+.sidebar-spaces-slider::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--sidebar-spaces-noise);
-  opacity: 0.45;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000);
-  mask-image: linear-gradient(to right, transparent, #000);
 }
 
+/* A wave that rises, as in Arc. What is set has the color. */
+.sidebar-spaces-slider.mod-tint {
+  background: var(--background-modifier-hover);
+}
+
+.sidebar-spaces-slider.mod-tint::before {
+  background: linear-gradient(to right, var(--sidebar-spaces-picked) calc(var(--value) * 100%), var(--text-faint) 0);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 230 26' preserveAspectRatio='none'%3E%3Cpath d='M5 13q7 1 13.75 0q7-3 13.75 0q7 4 13.75 0q7-5 13.75 0q7 7 13.75 0q7-8 13.75 0q7 9 13.75 0q7-10 13.75 0q7 11 13.75 0q7-12 13.75 0q7 13 13.75 0q7-14 13.75 0q7 15 13.75 0q7-16 13.75 0q7 17 13.75 0q7-17 13.75 0' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+}
+
+.sidebar-spaces-slider.mod-translucency {
+  background: repeating-conic-gradient(var(--background-modifier-border-hover) 0 25%, transparent 0 50%) 0 0 / 13px 13px;
+}
+
+.sidebar-spaces-slider.mod-translucency::before {
+  background: linear-gradient(to right, var(--sidebar-spaces-picked), transparent);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+/* The looks go through Obsidian's own variables. */
 .sidebar-spaces-slider input[type="range"] {
-  --slider-thumb-width: var(--sidebar-spaces-knob);
-  --slider-thumb-height: var(--sidebar-spaces-knob);
+  --slider-thumb-width: 16px;
+  --slider-thumb-height: 38px;
+  --slider-thumb-radius: 8px;
+  --slider-thumb-background: white;
+  --slider-thumb-background-active: var(--slider-thumb-background);
+  --slider-thumb-shadow: var(--sidebar-spaces-knob-shadow);
+  --slider-thumb-shadow-active: var(--slider-thumb-shadow);
+  --slider-thumb-opacity-active: 1;
   position: absolute;
-  inset: 0;
+  inset: -6px 0;
   width: 100%;
-  height: 100%;
+  height: auto;
   margin: 0;
   background: transparent;
 }
 
+.sidebar-spaces-slider input[type="range"]:active {
+  --slider-thumb-background: var(--sidebar-spaces-glass);
+  --slider-thumb-shadow: var(--sidebar-spaces-glass-rim);
+}
+
 .sidebar-spaces-slider input[type="range"]::-webkit-slider-thumb {
-  box-sizing: border-box;
-  border: 3px solid white;
+  border: none;
+  backdrop-filter: var(--sidebar-spaces-lens);
+}
+
+.sidebar-spaces-slider input[type="range"]:active::-webkit-slider-thumb {
+  scale: 1.15;
+}
+
+.sidebar-spaces-dial {
+  --sidebar-spaces-dial: 109px;
+  position: relative;
+  margin: calc(var(--sidebar-spaces-edge) * -1);
+  width: var(--sidebar-spaces-dial);
+  height: var(--sidebar-spaces-dial);
   border-radius: 50%;
+  outline: none;
+  touch-action: none;
+}
+
+.sidebar-spaces-dial > div {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 50%;
+}
+
+.sidebar-spaces-dial > :is(.sidebar-spaces-dial-dot, .sidebar-spaces-dial-hand) {
+  transform: rotate(var(--turn)) translateY(calc(var(--sidebar-spaces-dial) / -2 + 7px));
+}
+
+.sidebar-spaces-dial > .sidebar-spaces-dial-dot {
+  pointer-events: none;
+  width: 4px;
+  height: 4px;
+  background: var(--text-faint);
+  opacity: 0.6;
+}
+
+.sidebar-spaces-dial > .sidebar-spaces-dial-dot.is-on {
   background: var(--sidebar-spaces-picked);
-  box-shadow: var(--sidebar-spaces-knob-shadow);
+  opacity: 1;
+}
+
+.sidebar-spaces-dial > .sidebar-spaces-dial-hand {
+  width: 7px;
+  height: 16px;
+  border-radius: 6px;
+  background: white;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 35%), 0 1px 3px rgb(0 0 0 / 35%);
+  backdrop-filter: var(--sidebar-spaces-lens);
+  transition-duration: var(--anim-duration-fast);
+  transition-property: width, height, background, box-shadow;
+}
+
+.sidebar-spaces-dial:active > .sidebar-spaces-dial-hand {
+  width: 9px;
+  height: 20px;
+  background: var(--sidebar-spaces-glass);
+  box-shadow: var(--sidebar-spaces-glass-rim);
+}
+
+.sidebar-spaces-dial:focus-visible .sidebar-spaces-dial-hand {
+  outline: 2px solid var(--background-modifier-border-focus);
+}
+
+/* A window on the grain: smooth at none, and grainier as the dial turns. */
+.sidebar-spaces-dial > .sidebar-spaces-dial-face {
+  width: 68px;
+  height: 68px;
+  overflow: hidden;
+  background: linear-gradient(to bottom right in oklab, var(--sidebar-spaces-picked), var(--sidebar-spaces-other));
+}
+
+.sidebar-spaces-dial-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sidebar-spaces-noise);
+  opacity: calc(0.5 * var(--value));
 }
 
 /* The panels of the dialog, one gap apart. */
@@ -932,7 +1204,7 @@ button.sidebar-spaces-style-clear.clickable-icon {
 
 .sidebar-spaces-kinds {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: var(--size-4-3);
 }
 
@@ -1360,18 +1632,35 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   height: var(--touch-size-m);
 }
 
-/* The field over the sliders, each with a finger's room. */
+/* A finger's room for each. */
 .is-phone .sidebar-spaces-style {
-  --sidebar-spaces-knob: 30px;
-  grid-template-columns: minmax(0, 1fr);
+  --sidebar-spaces-knob: 34px;
+  padding: var(--size-4-4);
 }
 
-.is-phone .sidebar-spaces-sliders {
-  gap: var(--size-4-4);
+.is-phone .sidebar-spaces-field {
+  width: 240px;
+}
+
+.is-phone button.sidebar-spaces-dots.clickable-icon {
+  padding: var(--size-4-3);
+}
+
+.is-phone .sidebar-spaces-slider input[type="range"] {
+  inset: -10px 0;
+}
+
+.is-phone .sidebar-spaces-swatches {
+  margin-inline: 0;
+}
+
+.is-phone button.sidebar-spaces-swatch {
+  flex-basis: 28px;
 }
 
 /* Cards are too much for the width: one switch with a part for each. */
 .is-phone .sidebar-spaces-kinds {
+  grid-template-columns: repeat(3, 1fr);
   gap: 0;
   padding: var(--size-4-1);
   border-radius: var(--touch-size-m);

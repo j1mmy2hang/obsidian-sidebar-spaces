@@ -176,7 +176,7 @@ class SpaceEditor extends Component {
 			onIcon: (icon) => update({ icon }),
 			onName: (name) => name.trim() && update({ name: name.trim() }),
 		});
-		this.addChild(new StylePicker(plugin, identity.rowEl, space, update));
+		this.addChild(new StylePicker(plugin, identity.rowEl, space.style, update));
 		this.ready = this.addChild(new SourceEditor(plugin, el, space, update)).ready;
 	}
 }
@@ -402,7 +402,7 @@ export class NewSpaceModal extends Modal {
 			},
 			onEnter: () => void create(),
 		});
-		this.style = new StylePicker(plugin, identity.rowEl, space, update);
+		this.style = new StylePicker(plugin, identity.rowEl, undefined, update);
 		this.style.load();
 		contentEl.createDiv({ cls: "sidebar-spaces-hint", text: "What should this space show?" });
 		this.source = new SourceEditor(plugin, contentEl, space, update, (kind) => {

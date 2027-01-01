@@ -35,6 +35,8 @@ interface Internals {
 	customCss?: { enableTranslucency?(): void; disableTranslucency?(): void };
 }
 
+type MainWindow = Window & { electronWindow?: { setVibrancy?(type: string): void } };
+
 const inside = (app: App) => app as unknown as Internals;
 
 export const dragManager = (app: App) => inside(app).dragManager;
@@ -52,14 +54,25 @@ export function canBeGlass(app: App): boolean {
 	return Platform.isDesktopApp && Platform.isMacOS && !!customCss?.enableTranslucency && !!customCss.disableTranslucency;
 }
 
-/* Does what the setting "Translucent window" does, without changing it. With that
-   on, the window is glass already and stays so. */
+/* Does what the setting "Translucent window" does, without changing it, and with a
+   clearer glass: Obsidian's own lets through a tenth of what is behind it in light
+   mode, this one half. Off is back to what the setting says. */
 export function setGlass(app: App, on: boolean): void {
 	const { customCss, vault } = inside(app);
-	if (!canBeGlass(app) || vault.getConfig?.("translucency")) return;
-	if (on === app.workspace.containerEl.doc.body.hasClass("is-translucent")) return;
-	if (on) customCss?.enableTranslucency?.();
+	const { body } = app.workspace.containerEl.doc;
+	if (!canBeGlass(app) || on === body.hasClass("sidebar-spaces-glass")) return;
+	body.toggleClass("sidebar-spaces-glass", on);
+	if (on || vault.getConfig?.("translucency")) customCss?.enableTranslucency?.();
 	else customCss?.disableTranslucency?.();
+	if (on) (window as MainWindow).electronWindow?.setVibrancy?.("fullscreen-ui");
+}
+
+/* For when that setting is switched, which puts Obsidian's own glass in, or none. */
+export function renewGlass(app: App): void {
+	const { body } = app.workspace.containerEl.doc;
+	if (!body.hasClass("sidebar-spaces-glass")) return;
+	body.removeClass("sidebar-spaces-glass");
+	setGlass(app, true);
 }
 
 /* --- a base drawn from text ----------------------------------------------- */

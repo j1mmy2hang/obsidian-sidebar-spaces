@@ -6,11 +6,13 @@
 import { Component, ItemView, Menu, setIcon, setTooltip, TFolder } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { SpaceQuery } from "./base-view.ts";
+import { renewGlass } from "./internals.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
 import { PathWatch } from "./path-watch.ts";
 import { SpaceList } from "./space-list.ts";
-import { wearStyle } from "./style.ts";
+import { blend, lookOf, wearStyle } from "./style.ts";
+import type { Look } from "./style.ts";
 
 export const VIEW_TYPE = "sidebar-spaces";
 const CURRENT_KEY = "sidebar-spaces-current";
@@ -116,10 +118,11 @@ export class SpacesView extends ItemView {
 	private welcome!: HTMLElement;
 	private panes = new Map<string, Pane>();
 	private current: string | null;
-	/* On the way to a space that was picked, not swiped to. */
-	private gliding = false;
-	/* The one being styled in a dialog. */
-	private styled: Space | null = null;
+	/* On the way to a space that was picked, not swiped to: where from, and in what look. */
+	private glide: { at: number; look: Look } | null = null;
+	private worn = lookOf();
+	/* What is being picked in a dialog, and worn meanwhile. */
+	private picked: Pick<Space, "style"> | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -157,6 +160,7 @@ export class SpacesView extends ItemView {
 			/* A closed sidebar has no width, and so no place to read. */
 			if (!this.scroller.clientWidth) return;
 			this.remember(this.indexAt());
+			this.glide = null;
 			this.follow();
 		});
 		/* A new width moves every space, but the scroller keeps its offset in
@@ -165,6 +169,7 @@ export class SpacesView extends ItemView {
 		resizer.observe(this.scroller);
 		this.register(() => resizer.disconnect());
 		this.register(() => wearStyle(this.app));
+		this.registerEvent(this.app.workspace.on("css-change", () => renewGlass(this.app)));
 		this.guardDrawer();
 
 		const reloadIfBase = (file: { path: string }) => {
@@ -224,7 +229,9 @@ export class SpacesView extends ItemView {
 		   way cannot send it back. */
 		this.remember(i);
 		if (!this.scroller.clientWidth) return this.light(i, i);
-		this.gliding = true;
+		const at = this.position();
+		/* Already there, it would not scroll, and so never arrive. */
+		this.glide = Math.abs(at - i) * this.scroller.clientWidth < 1 ? null : { at, look: this.worn };
 		const { win } = this.scroller;
 		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
@@ -278,6 +285,7 @@ export class SpacesView extends ItemView {
 	private indexAt = () => Math.round(this.position());
 
 	private hold(): void {
+		this.glide = null;
 		if (this.scroller.clientWidth) this.scroller.scrollLeft = this.offset(this.index());
 		this.light(this.index(), this.index());
 	}
@@ -285,9 +293,7 @@ export class SpacesView extends ItemView {
 	/* A swipe lights each space as it comes. A picked one is lit from the start,
 	   and those passed on the way are not. */
 	private follow(): void {
-		const at = this.indexAt();
-		this.gliding &&= at !== this.index();
-		this.light(this.gliding ? this.index() : at, this.position());
+		this.light(this.glide ? this.index() : this.indexAt(), this.position());
 	}
 
 	private remember(i: number): void {
@@ -305,23 +311,28 @@ export class SpacesView extends ItemView {
 			switcher.scrollLeft = tabs[0].offsetLeft + position * step - (switcher.clientWidth - tabs[0].offsetWidth) / 2;
 		}
 		switcher.setCssProps({ "--sidebar-spaces-at": String(position) });
-		this.dress(position);
+		this.dress(active, position);
 		/* A swipe calls this all the way; the rest changes once per space. */
 		if (tabs[active]?.tabIndex === 0) return;
 		this.plugin.settings.spaces.forEach((space, i) => this.panes.get(space.id)?.setCurrent(i === active));
 	}
 
-	/* The window wears the style of the space in sight, and between two a blend of both. */
-	private dress(position: number): void {
+	/* The window wears the style of the space in sight, and between two a blend of both.
+	   To a picked one it goes straight, and not by the colors of those passed. The text
+	   goes with the lit space. Turning to glass takes a moment, so the window stays glass
+	   for as long as any space needs it. */
+	private dress(active: number, position: number): void {
+		const { glide, picked } = this;
 		const { spaces } = this.plugin.settings;
-		if (this.styled) return wearStyle(this.app, this.styled.style);
+		const look = (i: number) => lookOf((picked ?? spaces[i])?.style);
 		const i = Math.floor(position);
-		wearStyle(this.app, spaces[i]?.style, spaces[i + 1]?.style, position - i);
+		this.worn = glide ? blend(glide.look, look(active), (position - glide.at) / (active - glide.at)) : blend(look(i), look(i + 1), position - i);
+		wearStyle(this.app, this.worn, look(active), [picked, ...spaces].some((space) => space?.style?.translucency));
 	}
 
-	preview(space: Space | null): void {
-		this.styled = space;
-		this.dress(this.index());
+	preview(picked: Pick<Space, "style"> | null): void {
+		this.picked = picked;
+		this.dress(this.index(), this.index());
 	}
 
 	/* As tabs work elsewhere: Tab reaches the current one, arrows go on from there. */

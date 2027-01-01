@@ -318,9 +318,9 @@ export default class SidebarSpacesPlugin extends Plugin {
 		this.eachView((view) => view.sync());
 	}
 
-	/* Shows the style of a space that is being styled; null goes back to the one in sight. */
-	preview(space: Space | null): void {
-		this.eachView((view) => view.preview(space));
+	/* Shows a style that is being picked, or none; null goes back to the space in sight. */
+	preview(picked: Pick<Space, "style"> | null): void {
+		this.eachView((view) => view.preview(picked));
 	}
 
 	private eachView(run: (view: SpacesView) => void): void {
