@@ -3,7 +3,7 @@
    The swipe is the browser's own. The spaces sit in a horizontal scroller with
    CSS scroll snapping, so it follows the fingers, carries the momentum and
    lands without any code running. The plugin only reads where it landed. */
-import { Component, ItemView, Menu, setIcon, setTooltip, TFolder } from "obsidian";
+import { Component, ItemView, Keymap, Menu, setIcon, setTooltip, TFolder } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { openSort, SpaceQuery } from "./base-view.ts";
 import { renewGlass } from "./internals.ts";
@@ -21,6 +21,8 @@ const CURRENT_KEY = "sidebar-spaces-current";
 export const foldsKey = (space: Space) => `sidebar-spaces-folds-${space.id}`;
 const SWIPE_SLOP_PX = 10;
 const DRAG_SLOP_PX = 5;
+/* How long the window takes between a style and the theme's own look. */
+const FADE_MS = 300;
 
 /* What folding all would do now, as the File Explorer has it. */
 function foldAction({ isOpen }: SpaceList): { title: string; icon: string } | null {
@@ -34,6 +36,10 @@ class Pane extends Component {
 	readonly tab: HTMLElement = createDiv({ cls: "sidebar-spaces-tab clickable-icon", attr: { role: "tab" } });
 	readonly list: SpaceList;
 	private titleEl: HTMLElement;
+	/* Beside the name. The first two are for a folder, the third for handpicked notes. */
+	private actions: HTMLElement[] = [];
+	private noteEl: HTMLElement;
+	private folderEl: HTMLElement;
 	private addEl: HTMLElement;
 	private sortEl: HTMLElement;
 	private foldEl: HTMLElement;
@@ -55,11 +61,16 @@ class Pane extends Component {
 		const button = (label = "", icon = "") => {
 			const el = headEl.createEl("button", { cls: "sidebar-spaces-action clickable-icon", attr: { "aria-label": label } });
 			setIcon(el, icon);
+			this.actions.push(el);
 			return el;
 		};
+		/* As in the File Explorer, and in its order. */
+		this.noteEl = button("New note", "lucide-edit");
+		this.folderEl = button("New folder", "lucide-folder-plus");
 		this.addEl = button("Add note or folder", "lucide-plus");
 		this.sortEl = button("Sort by", "lucide-sort-asc");
 		this.foldEl = button();
+		this.foldEl.addClass("mod-fold");
 		this.editEl = button("Edit space", "lucide-sliders-horizontal");
 		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space), {
 			addMenuItems: (menu, file) => view.addFileItems(menu, this.space, file),
@@ -82,6 +93,12 @@ class Pane extends Component {
 			evt.preventDefault();
 			this.view.showSpaceMenu(this.titleEl, this.space);
 		});
+		const inFolder = (make: (folder: TFolder, evt: MouseEvent) => Promise<void>) => (evt: MouseEvent) => {
+			const folder = this.view.app.vault.getAbstractFileByPath(this.space.path);
+			if (folder instanceof TFolder) void make(folder, evt);
+		};
+		this.registerDomEvent(this.noteEl, "click", inFolder((folder, evt) => this.list.createNote(folder, Keymap.isModEvent(evt))));
+		this.registerDomEvent(this.folderEl, "click", inFolder((folder) => this.list.createFolder(folder)));
 		this.registerDomEvent(this.addEl, "click", () => this.view.plugin.promptAddPick(this.space));
 		this.registerDomEvent(this.sortEl, "click", () => void this.sort());
 		this.registerDomEvent(this.foldEl, "click", () => this.list.toggleAll());
@@ -98,6 +115,7 @@ class Pane extends Component {
 	update(space: Space): void {
 		this.space = space;
 		this.titleEl.setText(space.name);
+		for (const el of [this.noteEl, this.folderEl]) el.toggle(space.kind === "folder");
 		this.addEl.toggle(space.kind === "handpick");
 		this.list.setPins(space.pins ?? []);
 		setIcon(this.tab, space.icon);
@@ -113,8 +131,7 @@ class Pane extends Component {
 	setCurrent(current: boolean): void {
 		this.tab.toggleClass("is-active", current);
 		this.tab.setAttr("aria-selected", current);
-		const { tab, titleEl, addEl, sortEl, foldEl, editEl, list } = this;
-		for (const el of [tab, titleEl, addEl, sortEl, foldEl, editEl, list.scrollEl]) el.tabIndex = current ? 0 : -1;
+		for (const el of [this.tab, this.titleEl, ...this.actions, this.list.scrollEl]) el.tabIndex = current ? 0 : -1;
 	}
 
 	/* A base sorts itself, by any property, and has its own popup for that. Where that
@@ -170,6 +187,11 @@ export class SpacesView extends ItemView {
 	/* On the way to a space that was picked, not swiped to: where from, and in what look. */
 	private glide: { at: number; look: Look } | null = null;
 	private worn = lookOf();
+	/* Whether the window wears a style at all, and, as that changes, from what look it
+	   fades and since when. */
+	private isOn = false;
+	private fade: { look: Look; since: number } | null = null;
+	private frame = 0;
 	/* What is being picked in a dialog, and worn meanwhile. */
 	private picked: Pick<Space, "style"> | null = null;
 
@@ -217,7 +239,14 @@ export class SpacesView extends ItemView {
 		const resizer = new ResizeObserver(() => this.hold());
 		resizer.observe(this.scroller);
 		this.register(() => resizer.disconnect());
-		this.register(() => wearStyle(this.app));
+		this.register(() => {
+			window.cancelAnimationFrame(this.frame);
+			wearStyle(this.app);
+		});
+		/* Comes with every change of tab, in a closed sidebar too. */
+		this.registerEvent(this.app.workspace.on("resize", () => {
+			if (this.isOn !== this.shouldBeOn()) this.dress(this.index(), this.index());
+		}));
 		this.registerEvent(this.app.workspace.on("css-change", () => renewGlass(this.app)));
 		this.guardDrawer();
 
@@ -233,10 +262,11 @@ export class SpacesView extends ItemView {
 	/* Makes the pane match the settings. Spaces that stay keep their list. */
 	sync(): void {
 		if (!this.track) return;
-		const { spaces, noteStyle, showName, showActions } = this.plugin.settings;
+		const { spaces, noteStyle, showName, showActions, actionPosition } = this.plugin.settings;
 		this.contentEl.toggleClass("is-spacious", noteStyle === "spacious");
 		this.contentEl.toggleClass("has-no-names", !showName);
-		this.contentEl.toggleClass("has-no-actions", !showActions);
+		this.contentEl.toggleClass("has-no-actions", !showActions || !this.plugin.canShowActions());
+		this.contentEl.toggleClass("has-actions-below", actionPosition === "below");
 		this.contentEl.toggleClass("has-no-spaces", spaces.length === 0);
 		this.contentEl.style.setProperty("--spaces", String(Math.max(1, spaces.length)));
 
@@ -282,9 +312,13 @@ export class SpacesView extends ItemView {
 		const at = this.position();
 		/* Already there, it would not scroll, and so never arrive. */
 		this.glide = at === i ? null : { at, look: this.worn };
+		this.scroller.scrollTo({ left: this.offset(i), behavior: this.isStill() ? "instant" : "smooth" });
+	}
+
+	/* Nothing moves in a window out of sight, or for who wants it so. */
+	private isStill(): boolean {
 		const { win } = this.scroller;
-		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
+		return win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	}
 
 	showSpaceMenu(at: MouseEvent | HTMLElement, space: Space): void {
@@ -400,14 +434,31 @@ export class SpacesView extends ItemView {
 	/* The window wears the style of the space in sight, and between two a blend of both.
 	   To a picked one it goes straight, and not by the colors of those passed. The text
 	   goes with the lit space. Turning to glass takes a moment, so the window stays glass
-	   for as long as any space needs it. */
+	   for as long as any space needs it. With another tab in place of this one, it fades
+	   to the theme's own look, and back with this one. */
 	private dress(active: number, position: number): void {
+		window.cancelAnimationFrame(this.frame);
 		const { glide, picked } = this;
 		const { spaces } = this.plugin.settings;
-		const look = (i: number) => lookOf((picked ?? spaces[i])?.style);
+		const isOn = this.shouldBeOn();
+		if (isOn !== this.isOn) this.fade = this.isStill() ? null : { look: this.worn, since: performance.now() };
+		this.isOn = isOn;
+		const look = (i: number) => lookOf(isOn ? (picked ?? spaces[i])?.style : undefined);
 		const i = Math.floor(position);
-		this.worn = glide ? blend(glide.look, look(active), (position - glide.at) / (active - glide.at)) : blend(look(i), look(i + 1), position - i);
+		const there = glide ? blend(glide.look, look(active), (position - glide.at) / (active - glide.at)) : blend(look(i), look(i + 1), position - i);
+		const t = this.fade ? (performance.now() - this.fade.since) / FADE_MS : 1;
+		if (t >= 1) this.fade = null;
+		/* It starts gently, as changing tabs makes the first frame a long one. */
+		this.worn = this.fade ? blend(this.fade.look, there, t * t * (3 - 2 * t)) : there;
 		wearStyle(this.app, this.worn, look(active), [picked, ...spaces].some((space) => space?.style?.translucency));
+		if (this.fade) this.frame = window.requestAnimationFrame(() => this.dress(active, position));
+	}
+
+	/* While this is the tab chosen in its sidebar, even a closed one, or a style is being
+	   picked. A tab not chosen is hidden, and on mobile taken off the page. */
+	private shouldBeOn(): boolean {
+		const leafEl = this.containerEl.parentElement;
+		return !!this.picked || (!!leafEl?.parentElement && leafEl.style.display !== "none");
 	}
 
 	preview(picked: Pick<Space, "style"> | null): void {

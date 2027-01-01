@@ -80,7 +80,7 @@ export interface Look {
 	ink: string;
 	/* All that is a number, by the names that styles.css has for them. */
 	amounts: Record<string, number>;
-	/* The theme's own. */
+	/* The theme's own, as with no style or one that shows nothing. */
 	bare?: boolean;
 }
 
@@ -103,7 +103,7 @@ export function lookOf(style = BARE): Look {
 	/* What the trace adds to the color of the notes, in oklab. */
 	const [a, b] = [trace * Math.cos(angle), trace * Math.sin(angle)];
 	const amounts = { translucency: translucency / 100, grain: grain / 100, tinge, "tinge-a": a, "tinge-b": b };
-	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, amounts, bare: style === BARE };
+	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, amounts, bare: !tint && !translucency && !grain };
 }
 
 /* Straight from one to the other, `onward` from 0 to 1. It blends what is seen: blending

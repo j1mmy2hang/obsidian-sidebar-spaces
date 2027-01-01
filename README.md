@@ -38,7 +38,8 @@ Your files stay where they are.
 
 - **Edit a space:** select the sliders beside its name.
 - **Add a space:** right-click an icon at the bottom. On mobile, touch and hold. You can edit the space there too.
-- **Hide the name, or only the buttons beside it:** go to Settings → Sidebar Spaces.
+- **Hide the name or the buttons beside it, or move the buttons below it:** go to Settings → Sidebar Spaces.
+- **New note or folder:** in a folder space, select the buttons beside its name, as in the File Explorer.
 - **Handpick notes:** tick them while making or editing the space, or select **+** beside the space's name. You can also right-click the space's icon and select **Add note or folder**.
   To add the note you are in, run **Add current note to a space**.
 - **Sort a space:** select the sort button beside its name. A folder or handpicked space has the same options as the File Explorer.
@@ -49,7 +50,7 @@ Your files stay where they are.
 - **Style a space:** a new space starts with a color of its own. To change it, edit the space and select the palette beside its name, or **×** to remove it. Pick a color on the wheel or from
   [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the
   sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain. Text stays readable whatever you pick.
-  Styles blend as you swipe. On desktop your notes take on a trace of the color too, as tinted paper does. To keep them plain,
+  Styles blend as you swipe, and fade away while another sidebar tab is open. On desktop your notes take on a trace of the color too, as tinted paper does. To keep them plain,
   select the page in the corner of the wheel.
 - **Reorder spaces:** drag an icon sideways. On mobile, go to Settings → Sidebar Spaces.
 - **Delete a space:** go to Settings → Sidebar Spaces.

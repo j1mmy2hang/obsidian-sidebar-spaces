@@ -52,13 +52,13 @@ interface Settings {
 	spaces: Space[];
 	noteStyle: "compact" | "spacious";
 	showName: boolean;
-	/* The buttons beside the name, so only with it. */
+	actionPosition: "beside" | "below";
 	showActions: boolean;
 	/* The pane is put in the sidebar once; after that its place is the user's. */
 	placed: boolean;
 }
 
-const DEFAULTS: Settings = { spaces: [], noteStyle: "compact", showName: true, showActions: true, placed: false };
+const DEFAULTS: Settings = { spaces: [], noteStyle: "compact", showName: true, actionPosition: "beside", showActions: true, placed: false };
 
 export default class SidebarSpacesPlugin extends Plugin {
 	declare settings: Settings;
@@ -124,8 +124,8 @@ export default class SidebarSpacesPlugin extends Plugin {
 				await this.saveData(this.settings);
 				await this.reveal();
 			}
-			/* A pane out of sight is not made until it is opened, but its style is on
-			   the whole window. */
+			/* In a closed sidebar the pane is not made until that opens, but its style
+			   is on the whole window. */
 			if (this.settings.spaces.some((space) => space.style)) {
 				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) void leaf.loadIfDeferred();
 			}
@@ -333,6 +333,13 @@ export default class SidebarSpacesPlugin extends Plugin {
 
 	private async reveal(): Promise<void> {
 		await this.app.workspace.ensureSideLeaf(VIEW_TYPE, "left", { active: true, reveal: true });
+	}
+
+	/* Beside the name, the buttons need it. Below it they have a row of their own, so that
+	   either shows without the other. */
+	canShowActions(): boolean {
+		const { showName, actionPosition } = this.settings;
+		return showName || actionPosition === "below";
 	}
 
 	syncViews(): void {

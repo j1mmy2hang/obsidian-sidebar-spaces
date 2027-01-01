@@ -90,28 +90,43 @@
 
 /* --- Title and switcher ----------------------------------------------------- */
 
-/* As tall as the File Explorer's row of buttons, so the first note sits exactly
-   where the explorer's does. */
+/* The name, the buttons, or both in one row are 40px: as tall as the File Explorer's row
+   of buttons, so the first note sits exactly where the explorer's does. */
 .sidebar-spaces-head {
   flex: none;
   display: flex;
   align-items: center;
-  height: 40px;
+  padding-block: var(--size-4-2);
   --icon-size: var(--icon-s);
   /* The last icon ends where the name's own margin would; the air around it goes past. */
   --sidebar-spaces-air: var(--size-4-1);
   padding-inline-end: calc(var(--sidebar-spaces-edge) - var(--sidebar-spaces-air));
 }
 
-/* A finger needs all the height there is. */
 .is-mobile .sidebar-spaces-head {
   --icon-size: 18px;
-  --sidebar-spaces-air: 11px;
+  --sidebar-spaces-air: 7px;
+}
+
+/* The buttons in a row below the name, close enough to belong to it. An icon is drawn a
+   twelfth inside its box: the first starts where the name does, the last ends where the
+   list does. */
+.has-actions-below .sidebar-spaces-head {
+  --sidebar-spaces-start: calc(var(--sidebar-spaces-air) + var(--icon-size) / 12);
+  flex-wrap: wrap;
+  row-gap: var(--size-4-1);
+  padding-inline: calc(var(--sidebar-spaces-edge) - var(--sidebar-spaces-start));
+}
+
+.is-mobile .has-actions-below .sidebar-spaces-head {
+  row-gap: 10px;
 }
 
 .sidebar-spaces-title {
   flex: 1;
   min-width: 0;
+  /* All the height there is to click. */
+  margin-block: calc(var(--size-4-2) * -1);
   padding-inline: var(--sidebar-spaces-edge) var(--size-4-1);
   line-height: 40px;
   font-size: var(--font-ui-small);
@@ -123,8 +138,19 @@
   cursor: var(--cursor);
 }
 
-.has-no-names .sidebar-spaces-head,
-.has-no-actions .sidebar-spaces-action {
+.has-actions-below .sidebar-spaces-title {
+  flex-basis: 100%;
+  padding-inline-start: var(--sidebar-spaces-start);
+}
+
+/* Edit is about the space, the others about its notes. */
+.has-actions-below .sidebar-spaces-action:last-child {
+  margin-inline-start: auto;
+}
+
+.has-no-names .sidebar-spaces-title,
+.has-no-actions .sidebar-spaces-action,
+.has-no-names.has-no-actions .sidebar-spaces-head {
   display: none;
 }
 
@@ -138,6 +164,18 @@ button.sidebar-spaces-action.clickable-icon {
   opacity: 1;
 }
 
+/* A finger needs all the height there is. */
+.is-mobile button.sidebar-spaces-action.clickable-icon {
+  margin-block: calc(var(--size-4-2) * -1);
+  padding-block: 11px;
+}
+
+/* These arrows are drawn a sixth narrower on either side than the other icons, so
+   they stand closer to have the same gaps. */
+button.sidebar-spaces-action.clickable-icon.mod-fold {
+  margin-inline: calc(var(--icon-size) / -6);
+}
+
 button.sidebar-spaces-action.clickable-icon.has-active-menu {
   color: var(--text-normal);
 }
@@ -148,8 +186,8 @@ button.sidebar-spaces-action.clickable-icon.has-active-menu {
   }
 }
 
-/* The room the name gave the first row. */
-.has-no-names .sidebar-spaces-list.nav-files-container {
+/* The room that the name or the buttons gave the first row. */
+.has-no-names.has-no-actions .sidebar-spaces-list.nav-files-container {
   padding-top: var(--size-4-4);
 }
 
@@ -502,7 +540,7 @@ body {
 }
 
 /* The first row's own extra room stands in for the list's. */
-.is-spacious:not(.has-no-names) .sidebar-spaces-list.nav-files-container {
+.is-spacious:not(.has-no-names.has-no-actions) .sidebar-spaces-list.nav-files-container {
   padding-top: calc(var(--size-4-1) - var(--sidebar-spaces-extra));
 }
 
