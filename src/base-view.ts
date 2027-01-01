@@ -80,12 +80,59 @@ function fenced(source: string): string {
 	return `${fence}base\n${source.trimEnd()}\n${fence}`;
 }
 
-/* Draws a base from text, toolbar and all. Says whether edits reach `save`. */
-export async function renderEditable(app: App, source: string, el: HTMLElement, owner: Component, save: (source: string) => void): Promise<boolean> {
-	const text = fenced(source);
+/* Draws the base of a space, toolbar and all. A .base file is an ordinary embed, which
+   Bases saves itself; the text of a space's own base goes to `save`. Says whether edits
+   reach what the space shows. */
+export async function renderEditable(app: App, { path, view, base = EMPTY_BASE }: BaseSource & Pick<Space, "view">, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
+	if (path) {
+		/* With one of these in its name, a view cannot be linked to. */
+		const linked = /[[\]|#^]/.test(view) ? "" : view;
+		await MarkdownRenderer.render(app, `![[${path}${linked ? `#${linked}` : ""}]]`, el, "", owner);
+		return linked === view && !!app.vault.getFileByPath(path);
+	}
+	const text = fenced(base);
 	const block = holdBlock(el, text, save);
 	await MarkdownRenderer.render(app, text, el, "", owner);
-	return reachesBlock(block, source.trimEnd());
+	return reachesBlock(block, base.trimEnd());
+}
+
+/* Opens the popup Bases sorts with at `el`, which is a button, and says whether it could.
+   The popup hangs from a button in the toolbar of a base. So a base is drawn out of sight
+   for as long as it is open, and that button goes right under `el`. */
+export async function openSort(app: App, space: BaseSource & Pick<Space, "view">, el: HTMLElement, owner: Component, save: (base: string) => void): Promise<boolean> {
+	/* Already open, it closes by itself on a click outside of it, as this one is. */
+	if (el.querySelector(".sidebar-spaces-sorter")) return true;
+	const host = el.createDiv("sidebar-spaces-sorter");
+	const drawn = owner.addChild(new Component());
+	drawn.register(() => host.remove());
+	const saves = await renderEditable(app, space, host.createDiv(), drawn, save);
+	/* An embed is there a little later. */
+	let button: HTMLElement | null = null;
+	for (let i = 0; saves && i < 60 && !(button = host.querySelector(".bases-toolbar-sort-menu .text-icon-button")); i++) await sleep(16);
+	if (!button || !host.isConnected) {
+		owner.removeChild(drawn);
+		return false;
+	}
+	const sortEl = button;
+	host.append(sortEl);
+	const watch = new MutationObserver(() => {
+		const open = sortEl.hasClass("has-active-menu");
+		el.toggleClass("has-active-menu", open);
+		if (!open) owner.removeChild(drawn);
+	});
+	watch.observe(sortEl, { attributeFilter: ["class"] });
+	drawn.register(() => watch.disconnect());
+	/* A click outside closes one menu at a time, the inner one first. Bases closes both,
+	   as it still does in the dialog and in notes, but leaves alone a click already taken. */
+	drawn.registerDomEvent(el.win, "mousedown", (evt) => {
+		const inside = (evt.target as Element).closest(".suggestion-container, .bases-toolbar-menu");
+		if (inside || !el.doc.querySelector(".suggestion-container")) return;
+		evt.preventDefault();
+		/* The inner one closes as it loses the focus. */
+		(el.doc.activeElement as HTMLElement | null)?.blur();
+	}, { capture: true });
+	sortEl.click();
+	return true;
 }
 
 /* --- running a space's base ----------------------------------------------- */

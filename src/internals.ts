@@ -5,11 +5,13 @@ import type { App, MarkdownPostProcessorContext, TAbstractFile, TFile, TFolder }
 
 interface Draggable {
 	type: string;
+	/* Where it was picked up, if that place says so. */
+	source?: unknown;
 	file?: TAbstractFile;
 	files?: TAbstractFile[];
 }
 
-interface DropResult {
+export interface DropResult {
 	action?: string;
 	dropEffect: "move";
 	hoverEl?: HTMLElement;
@@ -18,8 +20,8 @@ interface DropResult {
 
 interface DragManager {
 	onDragStart(evt: DragEvent, source: Draggable): void;
-	dragFile(evt: DragEvent, file: TFile): Draggable;
-	dragFolder(evt: DragEvent, folder: TFolder): Draggable;
+	dragFile(evt: DragEvent, file: TFile, source?: unknown): Draggable;
+	dragFolder(evt: DragEvent, folder: TFolder, source?: unknown): Draggable;
 	updateSource(els: HTMLElement[], cls: string): void;
 	handleDrop(
 		el: HTMLElement,

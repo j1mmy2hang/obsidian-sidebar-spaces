@@ -38,6 +38,11 @@ export class SpacesSettingTab extends PluginSettingTab {
 						control: { type: "toggle", key: "showName" },
 					},
 					{
+						name: "Show action buttons",
+						visible: () => plugin.settings.showName,
+						control: { type: "toggle", key: "showActions" },
+					},
+					{
 						name: "Note style",
 						control: { type: "dropdown", key: "noteStyle", options: { compact: "Compact", spacious: "Spacious" } },
 					},
@@ -49,5 +54,7 @@ export class SpacesSettingTab extends PluginSettingTab {
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		await super.setControlValue(key, value);
 		this.plugin.syncViews();
+		/* The buttons are an option only with the name. */
+		if (key === "showName") this.update();
 	}
 }

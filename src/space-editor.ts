@@ -1,6 +1,6 @@
 /* Editing one space: its name and icon, and the folder or base it shows. A base
    comes with the real Bases toolbar on it. Settings and the sidebar's "Edit space" both open this. */
-import { ButtonComponent, Component, FuzzySuggestModal, getIconIds, MarkdownRenderer, Modal, Platform, Setting, setIcon, TFile, TFolder } from "obsidian";
+import { ButtonComponent, Component, FuzzySuggestModal, getIconIds, Modal, Platform, Setting, setIcon, TFile, TFolder } from "obsidian";
 import type { App, FuzzyMatch } from "obsidian";
 import { EMPTY_BASE, renderEditable, viewNames } from "./base-view.ts";
 import type SidebarSpacesPlugin from "./main.ts";
@@ -8,6 +8,7 @@ import type { Space } from "./main.ts";
 import { allOptions, drawOption, PickList } from "./pick-list.ts";
 import type { Option } from "./pick-list.ts";
 import { StylePicker } from "./style-picker.ts";
+import { SORT_NAMES } from "./tree.ts";
 import type { SortBy } from "./tree.ts";
 
 type Update = (change: Partial<Omit<Space, "id">>) => unknown;
@@ -91,15 +92,9 @@ class SourceEditor extends Component {
 			});
 		};
 		const draw = async (owner: Component) => {
-			if (space.path) {
-				/* An ordinary embedded base: Bases draws it and saves it. */
-				const view = /[[\]|#^]/.test(space.view) ? "" : space.view;
-				await MarkdownRenderer.render(plugin.app, `![[${space.path}${view ? `#${view}` : ""}]]`, embedEl, "", owner);
-				return;
-			}
-			/* A block of its own each time, so a late save knows where it is from. */
-			const saves = await renderEditable(plugin.app, space.base ?? EMPTY_BASE, embedEl.createDiv(), owner, (base) => void update({ base }));
-			warningEl.toggle(!saves);
+			/* An element of its own each time, so a late save knows where it is from. */
+			const saves = await renderEditable(plugin.app, space, embedEl.createDiv(), owner, (base) => void update({ base }));
+			warningEl.toggle(!space.path && !saves);
 		};
 		const show = async () => {
 			drawn = space.kind === "base" && (!space.path || !!plugin.app.vault.getFileByPath(space.path));
@@ -228,16 +223,6 @@ const KINDS = {
 	folder: { name: "Folder", icon: "lucide-folder", desc: "Everything under a folder." },
 	base: { name: "Base", icon: "lucide-list-filter", desc: "Notes that match your filters." },
 	handpick: { name: "Handpick", icon: "lucide-list-checks", desc: "Notes and folders you pick." },
-};
-
-/* In the File Explorer's words. */
-const SORT_NAMES: Record<SortBy, string> = {
-	alphabetical: "File name (A to Z)",
-	alphabeticalReverse: "File name (Z to A)",
-	byModifiedTime: "Modified time (new to old)",
-	byModifiedTimeReverse: "Modified time (old to new)",
-	byCreatedTime: "Created time (new to old)",
-	byCreatedTimeReverse: "Created time (old to new)",
 };
 
 /* The one question a space asks: a folder, a base, or picks? Three cards to choose

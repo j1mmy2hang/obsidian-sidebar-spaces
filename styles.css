@@ -2,6 +2,8 @@
    and type come from the theme; only what is new is styled here. */
 
 .sidebar-spaces.view-content {
+  /* Where the name starts and its buttons end. */
+  --sidebar-spaces-edge: var(--size-4-5);
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -90,10 +92,27 @@
 
 /* As tall as the File Explorer's row of buttons, so the first note sits exactly
    where the explorer's does. */
-.sidebar-spaces-title {
+.sidebar-spaces-head {
   flex: none;
+  display: flex;
+  align-items: center;
   height: 40px;
-  padding-inline: var(--size-4-5);
+  --icon-size: var(--icon-s);
+  /* The last icon ends where the name's own margin would; the air around it goes past. */
+  --sidebar-spaces-air: var(--size-4-1);
+  padding-inline-end: calc(var(--sidebar-spaces-edge) - var(--sidebar-spaces-air));
+}
+
+/* A finger needs all the height there is. */
+.is-mobile .sidebar-spaces-head {
+  --icon-size: 18px;
+  --sidebar-spaces-air: 11px;
+}
+
+.sidebar-spaces-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--sidebar-spaces-edge) var(--size-4-1);
   line-height: 40px;
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
@@ -104,8 +123,29 @@
   cursor: var(--cursor);
 }
 
-.has-no-names .sidebar-spaces-title {
+.has-no-names .sidebar-spaces-head,
+.has-no-actions .sidebar-spaces-action {
   display: none;
+}
+
+button.sidebar-spaces-action.clickable-icon {
+  position: relative;
+  flex: none;
+  width: auto;
+  height: auto;
+  padding: var(--sidebar-spaces-air);
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+button.sidebar-spaces-action.clickable-icon.has-active-menu {
+  color: var(--text-normal);
+}
+
+@media (hover: hover) {
+  button.sidebar-spaces-action.clickable-icon:hover {
+    color: var(--text-normal);
+  }
 }
 
 /* The room the name gave the first row. */
@@ -159,6 +199,7 @@
 
 /* Seen only when the keyboard got there. */
 .sidebar-spaces-title:focus-visible,
+button.sidebar-spaces-action.clickable-icon:focus-visible,
 .sidebar-spaces-tab.clickable-icon:focus-visible {
   opacity: 1;
   outline: none;
@@ -486,6 +527,36 @@ body {
   pointer-events: none;
 }
 
+/* The line between the pins and the rest, as in Arc: faint, and as wide as the name
+   and its buttons. It closes the pins, so it is a third of the way down the room
+   between the two rows, counting the margin under the upper one. It belongs to the
+   row below it, and so goes where that goes. */
+.sidebar-spaces-row.is-below-pins::after {
+  content: "";
+  position: absolute;
+  top: round(calc((var(--sidebar-spaces-pins-gap) + var(--size-2-1)) * -2 / 3), 1px);
+  inset-inline: var(--size-4-2);
+  height: 1px;
+  background: var(--background-modifier-border);
+}
+
+/* Where a dragged pin would go; full width also under the last row of an open folder. */
+.sidebar-spaces-row:is(.is-drop-above, .is-drop-below)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--sidebar-spaces-extra) / 2 - 2px);
+  inset-inline: calc(var(--size-4-2) - var(--depth, 0) * var(--sidebar-spaces-indent)) var(--size-4-2);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.sidebar-spaces-row.is-drop-below::after {
+  top: auto;
+  bottom: 0;
+}
+
 /* The guides of every level above, drawn as one repeating background. */
 .sidebar-spaces-row::before {
   content: "";
@@ -542,50 +613,6 @@ body {
   color: var(--text-faint);
 }
 
-/* The row right after a handpicked list adds a note, as a new tab in Arc. It
-   shows only when pointed at itself, or when there is nothing else. */
-.sidebar-spaces-add.tree-item-self {
-  align-items: center;
-  border-block: solid transparent var(--sidebar-spaces-extra);
-  color: var(--text-faint);
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
-.sidebar-spaces-list.is-flat .sidebar-spaces-add.tree-item-self {
-  padding-inline-start: var(--size-4-2);
-}
-
-.sidebar-spaces-add.tree-item-self:is(:hover, .is-only),
-.sidebar-spaces-add.tree-item-self:focus-visible {
-  opacity: 1;
-}
-
-.sidebar-spaces-add.tree-item-self:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
-}
-
-/* A finger cannot point without pressing. There, notes are added by editing the
-   space. */
-.is-mobile .sidebar-spaces-add.tree-item-self {
-  display: none;
-}
-
-@media (hover: none) {
-  .sidebar-spaces-add.tree-item-self {
-    display: none;
-  }
-}
-
-.sidebar-spaces-add-icon {
-  --icon-size: var(--icon-s);
-  flex: none;
-  display: flex;
-  /* The plus has air around it; without it, it starts where the titles do. */
-  margin-inline: -3px var(--size-4-1);
-}
-
 /* The space's query runs in here. Bases waits until its element is laid out, so
    it is out of sight but never display: none. */
 .sidebar-spaces-query {
@@ -595,6 +622,21 @@ body {
   overflow: hidden;
   visibility: hidden;
   pointer-events: none;
+}
+
+/* A base drawn for its sort popup, which opens where the button of Bases is: under the
+   space's own. */
+.sidebar-spaces-sorter {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.sidebar-spaces-sorter > .text-icon-button {
+  position: absolute;
+  inset: 0;
+  height: auto;
 }
 
 /* --- No spaces yet ----------------------------------------------------------- */
@@ -1633,7 +1675,6 @@ button.sidebar-spaces-kind:focus-visible {
 }
 
 .is-phone .sidebar-spaces-title {
-  padding-inline: var(--sidebar-spaces-edge);
   font-size: var(--font-ui-medium);
 }
 

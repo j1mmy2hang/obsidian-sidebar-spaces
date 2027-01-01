@@ -36,10 +36,15 @@ Your files stay where they are.
 2. Select **Create a space**, then choose a folder, a base, or handpick notes.
 3. Add a few more, and swipe sideways in the sidebar to move between them. You can also click the icons at the bottom.
 
-- **Edit a space, or add a new one:** right-click its icon. On mobile, touch and hold.
-- **Handpick notes:** tick them while making or editing the space, or point just below its last note and select **Add note or folder**. On mobile, edit the space.
+- **Edit a space:** select the sliders beside its name.
+- **Add a space:** right-click an icon at the bottom. On mobile, touch and hold. You can edit the space there too.
+- **Hide the name, or only the buttons beside it:** go to Settings → Sidebar Spaces.
+- **Handpick notes:** tick them while making or editing the space, or select **+** beside the space's name. You can also right-click the space's icon and select **Add note or folder**.
   To add the note you are in, run **Add current note to a space**.
-- **Sort a folder or handpicked space:** edit the space and choose **Sort by**. The options are the same as in the File Explorer.
+- **Sort a space:** select the sort button beside its name. A folder or handpicked space has the same options as the File Explorer.
+  A base sorts by any property, or several, just as in Bases.
+- **Collapse or expand all folders or groups:** select the arrows beside the space's name, or right-click its icon.
+- **Pin a note or folder:** drag it to the top of a space, or right-click it and select **Pin**. Pins stay on top, above a line; drag them to change their order, or below the line to unpin.
 - **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
 - **Style a space:** edit the space and select the palette beside its name. Pick a color on the wheel or from
   [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildRows, folderId, headingId } from "../src/tree.ts";
-import type { SortBy } from "../src/tree.ts";
+import { buildRows, folderId, headingId, toggledFor } from "../src/tree.ts";
+import type { Content, SortBy } from "../src/tree.ts";
 
 /* Paths ending in "/" are folders. */
 function vault(...paths: string[]) {
@@ -93,4 +93,48 @@ test("the File Explorer's sorts, at every depth; folders stay first, from A to Z
 	assert.deepEqual(by("byCreatedTime"), ["A", " old", " new", "B", "a", "c", "b"]);
 	assert.deepEqual(by("byCreatedTimeReverse"), ["A", " new", " old", "B", "b", "c", "a"]);
 	assert.deepEqual(show(buildRows({ kind: "handpick", files: root.children, sort: "byCreatedTime" }, open, all)), by("byCreatedTime"));
+});
+
+test("all folds open and shut at once: nested folders, picks listed twice, and groups", () => {
+	const { root, at } = vault("A/B/x.md", "C/", "y.md");
+	const item = (title: string): any => ({ file: { path: title }, title, detail: "" });
+	const after = (content: Content, open: boolean) => show(buildRows(content, toggledFor(content, open), all));
+	const folder: Content = { kind: "folder", folder: root };
+	assert.deepEqual(after(folder, true), ["A", " B", "  x", "C", "y"]);
+	assert.deepEqual(after(folder, false), ["A", "C", "y"]);
+	const picks: Content = { kind: "handpick", files: [at.get("A"), at.get("A/B")] };
+	assert.deepEqual(after(picks, true), ["A", " B", "  x", "B", " x"]);
+	assert.deepEqual(after(picks, false), ["A", "B"]);
+	const base: Content = { kind: "base", groups: [{ label: "One", items: [item("x")] }, { label: "One", items: [item("y")] }] };
+	assert.deepEqual(after(base, true), ["One", " x", "One", " y"]);
+	assert.deepEqual(after(base, false), ["One", "One"]);
+});
+
+test("pins go first in their own order, only once, and only while the space holds them", () => {
+	const { root, at } = vault("A/x.md", "b.md", "c.md", "Other/z.md");
+	const pins = ["c.md", "A/x.md", "Other/z.md"].map((path) => at.get(path));
+	const rows = (content: Content, toggled = new Set<string>()) => buildRows(content, toggled, all, pins);
+	assert.deepEqual(show(rows({ kind: "folder", folder: root }, new Set([folderId("A")]))), ["c", "x", "z", "A", "Other", "b"]);
+	assert.deepEqual(show(rows({ kind: "folder", folder: at.get("A") })), ["x"]);
+	assert.deepEqual(show(rows({ kind: "handpick", files: [at.get("A"), at.get("b.md"), at.get("c.md")] })), ["c", "x", "A", "b"]);
+	const item = (path: string): any => ({ file: at.get(path), title: path, detail: "1" });
+	const groups = [{ label: "One", items: [item("c.md")] }, { label: "Two", items: [item("c.md"), item("b.md")] }];
+	const base = rows({ kind: "base", groups });
+	assert.deepEqual(show(base), ["c.md", "Two", " b.md"]);
+	assert.equal((base[0] as any).item.detail, "1");
+	assert.deepEqual(base.map((row: any) => !!row.pinned), [true, false, false]);
+});
+
+test("a pinned folder brings what is in it, but not what has a pin of its own", () => {
+	const { root, at } = vault("A/B/x.md", "A/B/y.md", "A/z.md", "c.md");
+	const open = new Set([folderId("A"), folderId("A/B")]);
+	const rows = (content: Content, ...pins: string[]) => buildRows(content, open, all, pins.map((path) => at.get(path)));
+	const folder: Content = { kind: "folder", folder: root };
+	const some = rows(folder, "A/B", "A/B/x.md");
+	assert.deepEqual(show(some), ["B", " y", "x", "A", " z", "c"]);
+	assert.deepEqual(some.map((row) => !!row.pinned), [true, true, true, false, false, false]);
+	assert.deepEqual(show(rows(folder, "A", "A/B")), ["A", " z", "B", " x", " y", "c"]);
+	const twice = rows({ kind: "handpick", files: [at.get("A"), at.get("A/B"), at.get("A/B/x.md")] }, "A/B");
+	assert.deepEqual(show(twice), ["B", " x", " y", "A", " z", "x"]);
+	assert.equal(new Set(twice.map((row) => row.id)).size, twice.length);
 });

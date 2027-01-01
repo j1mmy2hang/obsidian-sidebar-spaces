@@ -7,6 +7,7 @@ import { ConfirmModal, NewSpaceModal, NotePicker, SpaceModal, SpacePicker } from
 import { HOVER_SOURCE } from "./space-list.ts";
 import { foldsKey, SpacesView, VIEW_TYPE } from "./spaces-view.ts";
 import type { SpaceStyle } from "./style.ts";
+import { isWithin } from "./tree.ts";
 import type { SortBy } from "./tree.ts";
 
 /* A space shows a folder as it is, the notes a base finds, or handpicked ones. */
@@ -31,19 +32,33 @@ export interface Space {
 	picks?: string[];
 	/* How a folder or picks are sorted; a base sorts itself. */
 	sort?: SortBy;
+	/* Paths of the notes and folders pinned to the top, in the order set by hand. */
+	pins?: string[];
 }
 
 const holds = (space: Space, { path }: TAbstractFile) => !!space.picks?.includes(path);
+
+/* What the picks no longer hold loses its pin, or it would be pinned at once if it
+   were ever picked again. */
+function setPicks(space: Space, picks: string[]): void {
+	const isHeld = (pin: string, by: string[] = []) => by.some((pick) => isWithin(pin, pick));
+	space.pins = space.pins?.filter((pin) => isHeld(pin, picks) || !isHeld(pin, space.picks));
+	space.picks = picks;
+}
+
+const without = ({ picks = [] }: Space, { path }: TAbstractFile) => picks.filter((pick) => pick !== path);
 
 interface Settings {
 	spaces: Space[];
 	noteStyle: "compact" | "spacious";
 	showName: boolean;
+	/* The buttons beside the name, so only with it. */
+	showActions: boolean;
 	/* The pane is put in the sidebar once; after that its place is the user's. */
 	placed: boolean;
 }
 
-const DEFAULTS: Settings = { spaces: [], noteStyle: "compact", showName: true, placed: false };
+const DEFAULTS: Settings = { spaces: [], noteStyle: "compact", showName: true, showActions: true, placed: false };
 
 export default class SidebarSpacesPlugin extends Plugin {
 	declare settings: Settings;
@@ -186,8 +201,9 @@ export default class SidebarSpacesPlugin extends Plugin {
 		this.eachView((view) => view.goTo(space.id));
 	}
 
-	async updateSpace(space: Space, change: Partial<Omit<Space, "id">>): Promise<void> {
+	async updateSpace(space: Space, { picks, ...change }: Partial<Omit<Space, "id">>): Promise<void> {
 		Object.assign(space, change);
+		if (picks) setPicks(space, picks);
 		if (change.name) this.addSpaceCommand(space);
 		await this.commit();
 	}
@@ -243,11 +259,14 @@ export default class SidebarSpacesPlugin extends Plugin {
 
 	/* A renamed folder reports everything inside it too. */
 	private async followRename(path: string, old: string): Promise<void> {
-		const moved = this.settings.spaces.filter((space) => space.path === old || space.picks?.includes(old));
+		const moved = this.settings.spaces.filter((space) => space.path === old || space.picks?.includes(old) || space.pins?.includes(old));
 		if (!moved.length) return;
 		for (const space of moved) {
 			if (space.path === old) space.path = path;
-			if (space.picks) space.picks = [...new Set(space.picks.map((pick) => (pick === old ? path : pick)))];
+			for (const key of ["picks", "pins"] as const) {
+				const paths = space[key];
+				if (paths) space[key] = [...new Set(paths.map((own) => (own === old ? path : own)))];
+			}
 		}
 		await this.commit();
 	}
@@ -280,13 +299,13 @@ export default class SidebarSpacesPlugin extends Plugin {
 	}
 
 	async removePick(file: TAbstractFile, from: Space): Promise<void> {
-		await this.updateSpace(from, { picks: from.picks?.filter((path) => path !== file.path) });
+		await this.updateSpace(from, { picks: without(from, file) });
 	}
 
 	/* Both spaces change in one save. The file itself stays where it is. */
 	private async movePick(file: TAbstractFile, from: Space, to: Space): Promise<void> {
-		from.picks = from.picks?.filter((path) => path !== file.path);
-		to.picks = [...new Set([...(to.picks ?? []), file.path])];
+		setPicks(from, without(from, file));
+		setPicks(to, [...new Set([...(to.picks ?? []), file.path])]);
 		await this.commit();
 		new Notice(`Moved from ${from.name} to ${to.name}.`);
 	}

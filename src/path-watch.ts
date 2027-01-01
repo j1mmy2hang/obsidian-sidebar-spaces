@@ -3,6 +3,7 @@
    or deleted; and edited, if that matters. */
 import { Component, debounce } from "obsidian";
 import type { App, TAbstractFile } from "obsidian";
+import { isWithin } from "./tree.ts";
 
 export class PathWatch extends Component {
 	constructor(
@@ -25,7 +26,7 @@ export class PathWatch extends Component {
 			live = false;
 			later.cancel();
 		});
-		const inside = (path: string) => this.paths.some((own) => own === "/" || path === own || path.startsWith(`${own}/`));
+		const inside = (path: string) => this.paths.some((own) => isWithin(path, own));
 		const changed = (file: TAbstractFile, old?: string) => {
 			if (live && (inside(file.path) || (old && inside(old)))) later();
 		};

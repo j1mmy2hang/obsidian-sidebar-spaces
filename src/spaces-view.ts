@@ -5,7 +5,7 @@
    lands without any code running. The plugin only reads where it landed. */
 import { Component, ItemView, Menu, setIcon, setTooltip, TFolder } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
-import { SpaceQuery } from "./base-view.ts";
+import { openSort, SpaceQuery } from "./base-view.ts";
 import { renewGlass } from "./internals.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
@@ -13,6 +13,8 @@ import { PathWatch } from "./path-watch.ts";
 import { SpaceList } from "./space-list.ts";
 import { blend, lookOf, wearStyle } from "./style.ts";
 import type { Look } from "./style.ts";
+import { SORT_NAMES } from "./tree.ts";
+import type { SortBy } from "./tree.ts";
 
 export const VIEW_TYPE = "sidebar-spaces";
 const CURRENT_KEY = "sidebar-spaces-current";
@@ -20,12 +22,22 @@ export const foldsKey = (space: Space) => `sidebar-spaces-folds-${space.id}`;
 const SWIPE_SLOP_PX = 10;
 const DRAG_SLOP_PX = 5;
 
+/* What folding all would do now, as the File Explorer has it. */
+function foldAction({ isOpen }: SpaceList): { title: string; icon: string } | null {
+	if (isOpen === null) return null;
+	return isOpen ? { title: "Collapse all", icon: "lucide-chevrons-down-up" } : { title: "Expand all", icon: "lucide-chevrons-up-down" };
+}
+
 /* A space's pane, and its icon in the switcher. */
 class Pane extends Component {
 	readonly el: HTMLElement;
 	readonly tab: HTMLElement = createDiv({ cls: "sidebar-spaces-tab clickable-icon", attr: { role: "tab" } });
 	readonly list: SpaceList;
 	private titleEl: HTMLElement;
+	private addEl: HTMLElement;
+	private sortEl: HTMLElement;
+	private foldEl: HTMLElement;
+	private editEl: HTMLElement;
 	/* Bases waits for its element to be laid out, so this is transparent
 	   rather than hidden. */
 	private queryEl: HTMLElement;
@@ -38,11 +50,23 @@ class Pane extends Component {
 	) {
 		super();
 		this.el = createDiv("sidebar-spaces-pane");
-		this.titleEl = this.el.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
+		const headEl = this.el.createDiv("sidebar-spaces-head");
+		this.titleEl = headEl.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
+		const button = (label = "", icon = "") => {
+			const el = headEl.createEl("button", { cls: "sidebar-spaces-action clickable-icon", attr: { "aria-label": label } });
+			setIcon(el, icon);
+			return el;
+		};
+		this.addEl = button("Add note or folder", "lucide-plus");
+		this.sortEl = button("Sort by", "lucide-sort-asc");
+		this.foldEl = button();
+		this.editEl = button("Edit space", "lucide-sliders-horizontal");
 		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space), {
-			addMenuItems: (menu, file) => view.addPickItems(menu, this.space, file),
-			add: () => view.plugin.promptAddPick(this.space),
+			addMenuItems: (menu, file) => view.addFileItems(menu, this.space, file),
+			savePins: (pins) => void view.plugin.updateSpace(this.space, { pins }),
+			onRows: () => this.showFold(),
 		}));
+		this.showFold();
 		this.queryEl = this.el.createDiv({ cls: "sidebar-spaces-query", attr: { "aria-hidden": "true" } });
 	}
 
@@ -58,6 +82,10 @@ class Pane extends Component {
 			evt.preventDefault();
 			this.view.showSpaceMenu(this.titleEl, this.space);
 		});
+		this.registerDomEvent(this.addEl, "click", () => this.view.plugin.promptAddPick(this.space));
+		this.registerDomEvent(this.sortEl, "click", () => void this.sort());
+		this.registerDomEvent(this.foldEl, "click", () => this.list.toggleAll());
+		this.registerDomEvent(this.editEl, "click", () => this.view.plugin.editSpace(this.space));
 		this.registerDomEvent(this.tab, "click", () => this.view.goTo(this.space.id));
 		this.registerDomEvent(this.tab, "contextmenu", (evt) => this.view.showSpaceMenu(evt, this.space));
 		this.registerDomEvent(this.tab, "pointerdown", (evt) => this.view.dragTab(evt, this.space));
@@ -70,6 +98,8 @@ class Pane extends Component {
 	update(space: Space): void {
 		this.space = space;
 		this.titleEl.setText(space.name);
+		this.addEl.toggle(space.kind === "handpick");
+		this.list.setPins(space.pins ?? []);
 		setIcon(this.tab, space.icon);
 		setTooltip(this.tab, space.name, { placement: "top" });
 		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base, space.kind === "handpick" && space.picks, space.kind !== "base" && space.sort]);
@@ -83,7 +113,26 @@ class Pane extends Component {
 	setCurrent(current: boolean): void {
 		this.tab.toggleClass("is-active", current);
 		this.tab.setAttr("aria-selected", current);
-		this.tab.tabIndex = this.titleEl.tabIndex = this.list.scrollEl.tabIndex = this.list.addEl.tabIndex = current ? 0 : -1;
+		const { tab, titleEl, addEl, sortEl, foldEl, editEl, list } = this;
+		for (const el of [tab, titleEl, addEl, sortEl, foldEl, editEl, list.scrollEl]) el.tabIndex = current ? 0 : -1;
+	}
+
+	/* A base sorts itself, by any property, and has its own popup for that. Where that
+	   cannot be opened, its toolbar in the dialog still can. */
+	private async sort(): Promise<void> {
+		const { space, sortEl, view } = this;
+		if (space.kind !== "base") return view.showSortMenu(sortEl, space);
+		const opened = await openSort(view.app, space, sortEl, this, (base) => void view.plugin.updateSpace(space, { base }));
+		if (!opened) view.plugin.editSpace(space);
+	}
+
+	/* The File Explorer's button, here only when there is something to fold. */
+	private showFold(): void {
+		const fold = foldAction(this.list);
+		this.foldEl.toggle(!!fold);
+		if (!fold) return;
+		this.foldEl.setAttr("aria-label", fold.title);
+		setIcon(this.foldEl, fold.icon);
 	}
 
 	isBase(path: string): boolean {
@@ -184,9 +233,10 @@ export class SpacesView extends ItemView {
 	/* Makes the pane match the settings. Spaces that stay keep their list. */
 	sync(): void {
 		if (!this.track) return;
-		const { spaces, noteStyle, showName } = this.plugin.settings;
+		const { spaces, noteStyle, showName, showActions } = this.plugin.settings;
 		this.contentEl.toggleClass("is-spacious", noteStyle === "spacious");
 		this.contentEl.toggleClass("has-no-names", !showName);
+		this.contentEl.toggleClass("has-no-actions", !showActions);
 		this.contentEl.toggleClass("has-no-spaces", spaces.length === 0);
 		this.contentEl.style.setProperty("--spaces", String(Math.max(1, spaces.length)));
 
@@ -245,25 +295,48 @@ export class SpacesView extends ItemView {
 		const source = space.path ? this.app.vault.getAbstractFileByPath(space.path) : null;
 		const list = this.panes.get(space.id)?.list;
 		if (space.kind === "base" && source) add("space", "Open base", "lucide-layout-list", () => void this.plugin.openBase(space));
+		const fold = list && foldAction(list);
+		if (fold) add("space", fold.title, fold.icon, () => list.toggleAll());
 		if (space.kind === "folder" && source instanceof TFolder && list) {
-			add("space", "Collapse all folders", "lucide-chevrons-down-up", () => list.collapseAll());
 			add("action", "New note", "lucide-edit", () => void list.createNote(source, false));
 			add("action", "New folder", "lucide-folder-plus", () => void list.createFolder(source));
 		}
-		if (space.kind === "handpick") {
-			const hasFolder = space.picks?.some((path) => this.app.vault.getFolderByPath(path));
-			if (hasFolder && list) add("space", "Collapse all folders", "lucide-chevrons-down-up", () => list.collapseAll());
-		}
+		if (space.kind === "handpick") add("action", "Add note or folder", "lucide-list-plus", () => this.plugin.promptAddPick(space));
 		add("new", "New space", "lucide-plus", () => this.plugin.promptNewSpace());
 		if ("clientX" in at) return void menu.showAtMouseEvent(at);
-		const { left, bottom } = at.getBoundingClientRect();
-		menu.showAtPosition({ x: left, y: bottom }, at.doc);
+		this.showUnder(at, menu);
 	}
 
-	addPickItems(menu: Menu, space: Space, file: TAbstractFile): void {
+	showSortMenu(el: HTMLElement, space: Space): void {
+		const menu = new Menu();
+		for (const [sort, name] of Object.entries(SORT_NAMES) as [SortBy, string][]) {
+			menu.addItem((item) =>
+				item
+					.setTitle(name)
+					.setChecked(sort === (space.sort ?? "alphabetical"))
+					.onClick(() => void this.plugin.updateSpace(space, { sort })),
+			);
+			/* In pairs, as in the File Explorer. */
+			if (sort.endsWith("Reverse")) menu.addSeparator();
+		}
+		this.showUnder(el, menu);
+	}
+
+	private showUnder(el: HTMLElement, menu: Menu): void {
+		const { left, bottom } = el.getBoundingClientRect();
+		menu.setParentElement(el).showAtPosition({ x: left, y: bottom }, el.doc);
+	}
+
+	addFileItems(menu: Menu, space: Space, file: TAbstractFile): void {
 		const { plugin } = this;
 		const add = (title: string, icon: string, run: () => void) =>
 			menu.addItem((item) => item.setSection("action").setTitle(title).setIcon(icon).onClick(run));
+		const { pins = [] } = space;
+		/* A new pin goes last, which leaves the order set by hand. */
+		if (!pins.includes(file.path)) add("Pin", "lucide-pin", () => void plugin.updateSpace(space, { pins: [...pins, file.path] }));
+		else add("Unpin", "lucide-pin-off", () => void plugin.updateSpace(space, { pins: pins.filter((pin) => pin !== file.path) }));
+		/* What is inside a picked folder was not itself picked. */
+		if (space.kind !== "handpick" || !space.picks?.includes(file.path)) return;
 		if (plugin.handpicked().length > 1) add("Move to another space...", "lucide-arrow-right-left", () => plugin.promptMovePick(file, space));
 		add(`Remove from ${space.name}`, "lucide-list-x", () => void plugin.removePick(file, space));
 	}
