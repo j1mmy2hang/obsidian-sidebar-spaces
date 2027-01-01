@@ -40,6 +40,7 @@ export class StylePicker extends Component {
 	private wheelEl: HTMLElement;
 	private canvas: HTMLCanvasElement;
 	private knobs: HTMLElement[];
+	private notesEl: HTMLButtonElement;
 	private fewerEl: HTMLButtonElement;
 	private moreEl: HTMLButtonElement;
 	private swatches: HTMLElement[];
@@ -71,14 +72,15 @@ export class StylePicker extends Component {
 		this.canvas = this.wheelEl.createEl("canvas");
 		/* The main one first, so that the others, which are smaller, lie on top. */
 		this.knobs = [0, 1, 2].map(() => this.wheelEl.createDiv("sidebar-spaces-knob"));
-		const step = (icon: string, label: string, by: number) => {
-			const el = fieldEl.createEl("button", { cls: "sidebar-spaces-dots clickable-icon", attr: { "aria-label": label } });
+		const button = (cls: string, icon: string, label: string, change: () => Partial<SpaceStyle>) => {
+			const el = fieldEl.createEl("button", { cls: `sidebar-spaces-corner ${cls} clickable-icon`, attr: { "aria-label": label } });
 			setIcon(el, icon);
-			el.addEventListener("click", () => this.change({ dots: this.style.dots + by }, true));
+			el.addEventListener("click", () => this.change(change(), true));
 			return el;
 		};
-		this.fewerEl = step("lucide-minus", "Fewer colors", -1);
-		this.moreEl = step("lucide-plus", "More colors", 1);
+		this.notesEl = button("mod-notes", "lucide-file-text", "Tint notes", () => ({ notes: this.style.notes === false }));
+		this.fewerEl = button("mod-fewer", "lucide-minus", "Fewer colors", () => ({ dots: this.style.dots - 1 }));
+		this.moreEl = button("mod-more", "lucide-plus", "More colors", () => ({ dots: this.style.dots + 1 }));
 
 		const rowsEl = panelEl.createDiv("sidebar-spaces-style-rows");
 		const swatchesEl = rowsEl.createDiv("sidebar-spaces-swatches");
@@ -251,6 +253,8 @@ export class StylePicker extends Component {
 			const { x, y } = this.place(hues[i]);
 			el.setCssProps({ "--x": `${50 + x * 100}%`, "--y": `${50 + y * 100}%`, "--sidebar-spaces-picked": colorOf(hues[i], vivid) });
 		});
+		this.notesEl.toggleClass("is-active", style.notes !== false);
+		this.notesEl.setAttr("aria-pressed", style.notes !== false);
 		this.fewerEl.disabled = dots <= 1;
 		this.moreEl.disabled = dots >= 3;
 		this.swatches.forEach((el, i) => el.toggleClass("is-selected", !!this.picked && FLEXOKI[i].hue === hue && FLEXOKI[i].vivid === vivid));

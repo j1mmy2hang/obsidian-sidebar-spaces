@@ -15,9 +15,13 @@ export interface SpaceStyle {
 	translucency: number;
 	/* How much it looks like frosted glass. */
 	grain: number;
+	/* The notes take on a trace of the color too, unless this is false. */
+	notes?: boolean;
 }
 
-export const FIRST_STYLE: SpaceStyle = { hue: 291, vivid: 55, dots: 1, spread: 45, tint: 30, translucency: 0, grain: 0 };
+/* Where picking starts: gray, so that no color looks picked before one is. It has some
+   tint, so that the first color shows at once. */
+export const FIRST_STYLE: SpaceStyle = { hue: 291, vivid: 0, dots: 1, spread: 45, tint: 30, translucency: 0, grain: 0 };
 
 /* The accents of Flexoki, by Steph Ango, and its paper. */
 export const FLEXOKI = [
@@ -47,12 +51,12 @@ export function huesOf({ hue, dots, spread }: SpaceStyle): number[] {
 /* The start, middle and end of the blend. Between two colors its way goes around the
    wheel: straight across, it would pass through gray. Only for opposite ones it does,
    as either way around is as short. */
-function blendOf(style: SpaceStyle): string[] {
+function blendOf(style: SpaceStyle): [hue: number, vivid: number][] {
 	const { vivid } = style;
 	const [main, next = main, other] = huesOf(style);
-	if (other !== undefined) return [other, main, next].map((hue) => colorOf(hue, vivid));
+	if (other !== undefined) return [other, main, next].map((hue) => [hue, vivid]);
 	const around = Math.min(1, (180 - Math.abs(next - main)) / 70);
-	return [colorOf(main, vivid), colorOf((main + next) / 2, vivid * around), colorOf(next, vivid)];
+	return [[main, vivid], [(main + next) / 2, vivid * around], [next, vivid]];
 }
 
 /* A style as the window wears it, or anything on the way from one to another. */
@@ -61,8 +65,8 @@ export interface Look {
 	solids: string[];
 	/* What the text takes on. */
 	ink: string;
-	translucency: number;
-	grain: number;
+	/* All that is a number, by the names that styles.css has for them. */
+	amounts: Record<string, number>;
 	/* The theme's own. */
 	bare?: boolean;
 }
@@ -71,11 +75,22 @@ export interface Look {
 const BARE: SpaceStyle = { ...FIRST_STYLE, tint: 0 };
 
 export function lookOf(style = BARE): Look {
-	const { tint, translucency, grain } = style;
-	const colors = blendOf(style);
+	const { tint, translucency, grain, notes } = style;
+	const blended = blendOf(style);
+	const colors = blended.map(([hue, vivid]) => colorOf(hue, vivid));
+	const [hue, vivid] = blended[1];
+	/* All of the trace once the frame has a clear color. A paler frame goes with paler notes. */
+	const tinge = notes === false ? 0 : Math.min(1, (vivid / 50) * (tint / 50));
+	const angle = (hue * Math.PI) / 180;
+	/* At most it is as much as the paper of Flexoki has, which is yellow. The eye takes that
+	   for paper, and blue for a color, so the farther from yellow the less. */
+	const trace = tinge * (0.012 + 0.004 * Math.cos(angle - (95 * Math.PI) / 180));
 	const solid = (color: string) =>
 		`oklch(from color-mix(in oklab, var(--sidebar-spaces-base), ${color} calc(${tint / 100} * var(--sidebar-spaces-deepest))) var(--sidebar-spaces-level) c h)`;
-	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, translucency: translucency / 100, grain: grain / 100, bare: style === BARE };
+	/* What the trace adds to the color of the notes, in oklab. */
+	const [a, b] = [trace * Math.cos(angle), trace * Math.sin(angle)];
+	const amounts = { translucency: translucency / 100, grain: grain / 100, tinge, "tinge-a": a, "tinge-b": b };
+	return { solids: colors.map(solid), ink: `${colors[1]} ${tint / 4}%`, amounts, bare: style === BARE };
 }
 
 /* Straight from one to the other, `onward` from 0 to 1. It blends what is seen: blending
@@ -83,36 +98,38 @@ export function lookOf(style = BARE): Look {
 export function blend(from: Look, to: Look, onward: number): Look {
 	if (onward <= 0) return from;
 	if (onward >= 1) return to;
-	const mix = (a: number, b: number) => a + (b - a) * onward;
 	return {
 		solids: from.solids.map((solid, i) => `color-mix(in oklab, ${solid}, ${to.solids[i]} ${onward * 100}%)`),
 		ink: to.ink,
-		translucency: mix(from.translucency, to.translucency),
-		grain: mix(from.grain, to.grain),
+		amounts: Object.fromEntries(Object.entries(from.amounts).map(([name, amount]) => [name, amount + (to.amounts[name] - amount) * onward])),
 	};
 }
 
-/* What shows the sheet. On mobile that is the drawer. */
-const SHEET = ".app-container, .titlebar, .status-bar, .workspace-drawer, .workspace-drawer-inner";
+/* What shows the sheet, which on mobile is the drawer, and the notes, which change with it. */
+const SHEET = ".app-container, .titlebar, .status-bar, .workspace-drawer, .workspace-drawer-inner, .workspace-split.mod-root";
 
 /* Puts one look on the sheet and one on the text. The sheet changes all the way from a
    space to the next, so its look is only on the few elements that show it. What is on
    the body goes down to all of the page, which takes longer than a frame: that is for
-   the text, once per space. */
+   the text, once per space, and styles.css has it fade. */
 export function wearStyle(app: App, sheet?: Look, text = sheet, glass = false): void {
 	const { body } = app.workspace.containerEl.doc;
 	const worn = sheet?.bare ? undefined : sheet;
 	body.toggleClass("sidebar-spaces-styled", !!worn);
+	body.toggleClass("sidebar-spaces-inked", !!worn && !text?.bare);
+	body.toggleClass("sidebar-spaces-tinged", !!worn?.amounts.tinge);
 	put(body, worn && text);
 	body.querySelectorAll<HTMLElement>(SHEET).forEach((el) => put(el, worn));
 	setGlass(app, glass && !!worn);
 }
 
+/* With no look, all of it is taken off. */
 function put(el: HTMLElement, look?: Look): void {
-	const [start, middle, end] = look?.solids ?? [];
-	const { ink, translucency, grain } = look ?? {};
-	for (const [name, value = ""] of Object.entries({ "solid-start": start, "solid-middle": middle, "solid-end": end, ink, translucency, grain })) {
+	const { solids, ink, amounts } = look ?? lookOf();
+	const [start, middle, end] = solids;
+	for (const [name, value] of Object.entries({ "solid-start": start, "solid-middle": middle, "solid-end": end, ink, ...amounts })) {
 		const prop = `--sidebar-spaces-${name}`;
-		if (el.style.getPropertyValue(prop) !== String(value)) el.style.setProperty(prop, String(value));
+		const worn = look ? String(value) : "";
+		if (el.style.getPropertyValue(prop) !== worn) el.style.setProperty(prop, worn);
 	}
 }

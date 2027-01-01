@@ -132,12 +132,12 @@
   padding: var(--size-2-3);
   opacity: 0.45;
   transition: 150ms ease-out;
-  transition-property: opacity, color;
+  transition-property: opacity, color, background-color;
 }
 
 /* Only while one is dragged, so that a new order is not slid to twice. */
 .is-sorting .sidebar-spaces-tab.clickable-icon:not(.is-dragged) {
-  transition-property: opacity, color, transform;
+  transition-property: opacity, color, background-color, transform;
 }
 
 .sidebar-spaces-tab.clickable-icon.is-dragged {
@@ -170,8 +170,8 @@
 
    The frame (sidebars, ribbon, tab bar) becomes one sheet behind the notes, as
    Obsidian has it for a translucent window: its parts are clear, and the sheet
-   alone has the color, the translucency and the grain. Notes and dialogs keep the
-   theme's own.
+   alone has the color, the translucency and the grain. Dialogs keep the theme's own,
+   and notes take on no more than a trace of the color.
 
    No choice of color can make the frame hard to read: how light the sheet is stays
    within bounds for a dark and a light theme, and the text on it keeps its distance.
@@ -182,15 +182,42 @@ body {
   --sidebar-spaces-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75 2.5 0 0 0 -.75'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='table' tableValues='1 0 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 120px;
 }
 
-/* What changes with every step between two spaces. None of it goes down the page by
-   itself, or each step would have all of the page worked out anew. */
+/* What style.ts puts on an element is for that one alone. If it went down the page, each
+   step between two spaces would have all of the page worked out anew. */
 @property --sidebar-spaces-solid-start { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-solid-middle { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-solid-end { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-ink { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-tinge { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-tinge-a { syntax: "*"; inherits: false; }
+@property --sidebar-spaces-tinge-b { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-translucency { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-grain { syntax: "*"; inherits: false; }
 @property --sidebar-spaces-clear { syntax: "*"; inherits: false; }
+
+/* The text as it is seen, on its way to what it will be. */
+@property --sidebar-spaces-seen-normal { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-seen-muted { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-seen-faint { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-seen-accent { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-seen-tab { syntax: "<color>"; inherits: false; initial-value: transparent; }
+/* As colors, these are worked out once for all of the notes. */
+@property --sidebar-spaces-page { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-page-alt { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sidebar-spaces-code { syntax: "<color>"; inherits: false; initial-value: transparent; }
+
+/* The theme's own colors of the notes, from which theirs are made, and the text on the
+   sheet, which with no style is the theme's own too. */
+body {
+  --sidebar-spaces-own-page: var(--background-primary);
+  --sidebar-spaces-own-page-alt: var(--background-primary-alt);
+  --sidebar-spaces-own-code: var(--code-background);
+  --sidebar-spaces-text-normal: var(--text-normal);
+  --sidebar-spaces-text-muted: var(--text-muted);
+  --sidebar-spaces-text-faint: var(--text-faint);
+  --sidebar-spaces-text-accent: var(--text-accent);
+  --sidebar-spaces-text-tab: var(--tab-text-color);
+}
 
 /* `l` is the lightness of the color that each of these is put to. */
 .sidebar-spaces-styled {
@@ -205,11 +232,15 @@ body {
   --sidebar-spaces-behind: var(--background-secondary);
   --sidebar-spaces-base: var(--background-secondary);
   --sidebar-spaces-solid: var(--sidebar-spaces-solid-middle);
-  /* Text takes on a little of the color, as in Zen, so that it belongs to the sheet. */
+}
+
+/* Text takes on a little of the color, as in Zen, so that it belongs to the sheet. */
+.sidebar-spaces-inked {
   --sidebar-spaces-text-normal: oklch(from color-mix(in oklab, var(--text-normal), var(--sidebar-spaces-ink)) var(--sidebar-spaces-normal) c h);
   --sidebar-spaces-text-muted: oklch(from color-mix(in oklab, var(--text-muted), var(--sidebar-spaces-ink)) var(--sidebar-spaces-muted) c h);
   --sidebar-spaces-text-faint: oklch(from color-mix(in oklab, var(--text-faint), var(--sidebar-spaces-ink)) var(--sidebar-spaces-faint) c h);
   --sidebar-spaces-text-accent: oklch(from var(--text-accent) var(--sidebar-spaces-faint) c h);
+  --sidebar-spaces-text-tab: var(--sidebar-spaces-text-muted);
 }
 
 .sidebar-spaces-styled.theme-dark {
@@ -259,12 +290,68 @@ body {
   --status-bar-background: color-mix(in srgb, var(--sidebar-spaces-solid-end), var(--sidebar-spaces-behind) calc(var(--sidebar-spaces-translucency) * var(--sidebar-spaces-clearest)));
 }
 
-/* Obsidian derives these on the body, so each is set again where the text is. */
+/* The sheet blends all the way from a space to the next, but the text changes once, so
+   it fades. That goes in steps, as each has all of a sidebar worked out anew. */
+:is(.workspace-ribbon, .mod-sidedock, .workspace-tab-header-container, .sidebar-toggle-button, .status-bar, .workspace-drawer) {
+  --sidebar-spaces-seen-normal: var(--sidebar-spaces-text-normal);
+  --sidebar-spaces-seen-muted: var(--sidebar-spaces-text-muted);
+  --sidebar-spaces-seen-faint: var(--sidebar-spaces-text-faint);
+  --sidebar-spaces-seen-accent: var(--sidebar-spaces-text-accent);
+  --sidebar-spaces-seen-tab: var(--sidebar-spaces-text-tab);
+  transition: 200ms steps(8);
+  transition-property: --sidebar-spaces-seen-normal, --sidebar-spaces-seen-muted, --sidebar-spaces-seen-faint, --sidebar-spaces-seen-accent, --sidebar-spaces-seen-tab;
+}
+
+/* Notes take on a trace of the color: of the same hue, as those go together best, and so
+   little that they still look white or black. Beside a color, a plain gray looks tinted
+   the opposite way, which this makes up for. It changes along with the sheet.
+
+   White and black have no room for a color, so a light page gives way by a fiftieth, and
+   a black one to the black of Flexoki. The text keeps its contrast, and code its box.
+
+   Obsidian derives the rest of these on the body, so each is set again here. On mobile
+   the notes fill the screen, with no frame beside them to go with, so they stay as they
+   are. */
+.sidebar-spaces-tinged:not(.is-mobile) .workspace-split.mod-root {
+  --sidebar-spaces-page-level: calc(l * (1 - 0.02 * var(--sidebar-spaces-tinge)));
+  --sidebar-spaces-page: oklab(from var(--sidebar-spaces-own-page) var(--sidebar-spaces-page-level) calc(a + var(--sidebar-spaces-tinge-a)) calc(b + var(--sidebar-spaces-tinge-b)));
+  --sidebar-spaces-page-alt: oklab(from var(--sidebar-spaces-own-page-alt) var(--sidebar-spaces-page-level) calc(a + var(--sidebar-spaces-tinge-a)) calc(b + var(--sidebar-spaces-tinge-b)));
+  --sidebar-spaces-code: oklab(from var(--sidebar-spaces-own-code) var(--sidebar-spaces-page-level) calc(a + var(--sidebar-spaces-tinge-a)) calc(b + var(--sidebar-spaces-tinge-b)));
+  --background-primary: var(--sidebar-spaces-page);
+  --background-primary-alt: var(--sidebar-spaces-page-alt);
+  --code-background: var(--sidebar-spaces-code);
+  --tab-background-active: var(--background-primary);
+  --file-header-background: var(--background-primary);
+  --file-header-background-focused: var(--background-primary);
+  --canvas-background: var(--background-primary);
+  --pdf-background: var(--background-primary);
+  --pdf-sidebar-background: var(--background-primary);
+  --footnote-ref-background: var(--background-primary-alt);
+  --mermaid-background: var(--background-primary);
+  --mermaid-surface-alt: var(--background-primary-alt);
+  --checkbox-marker-color: var(--background-primary);
+  --embed-actions-background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+  --bases-table-header-background: var(--background-primary);
+  --bases-table-summary-background: var(--background-primary);
+  --bases-table-cell-background-active: var(--background-primary);
+  --bases-table-cell-background-disabled: var(--background-primary-alt);
+  --bases-table-group-background: var(--background-primary-alt);
+  --bases-cards-background: var(--background-primary);
+  --bases-cards-cover-background: var(--background-primary-alt);
+  --bases-kanban-column-background: var(--background-primary-alt);
+  --bases-kanban-card-background: var(--background-primary);
+}
+
+.sidebar-spaces-tinged.theme-dark .workspace-split.mod-root {
+  --sidebar-spaces-page-level: calc(l + 0.17 * var(--sidebar-spaces-tinge) * max(0, 1 - l / 0.22));
+}
+
+/* These too are derived on the body, and so set again where the text is. */
 .sidebar-spaces-styled :is(.workspace-ribbon, .mod-sidedock, .workspace-tab-header-container, .sidebar-toggle-button, .status-bar, .workspace-drawer) {
-  --text-normal: var(--sidebar-spaces-text-normal);
-  --text-muted: var(--sidebar-spaces-text-muted);
-  --text-faint: var(--sidebar-spaces-text-faint);
-  --text-accent: var(--sidebar-spaces-text-accent);
+  --text-normal: var(--sidebar-spaces-seen-normal);
+  --text-muted: var(--sidebar-spaces-seen-muted);
+  --text-faint: var(--sidebar-spaces-seen-faint);
+  --text-accent: var(--sidebar-spaces-seen-accent);
   --icon-color-active: var(--text-accent);
   --nav-item-color-highlighted: var(--text-accent);
   --tag-color: var(--text-accent);
@@ -278,7 +365,7 @@ body {
   --nav-item-color-selected: var(--text-normal);
   --nav-tag-color: var(--text-faint);
   --nav-collapse-icon-color: var(--text-faint);
-  --tab-text-color: var(--text-muted);
+  --tab-text-color: var(--sidebar-spaces-seen-tab);
   --tab-text-color-active: var(--text-muted);
   --tab-text-color-focused: var(--text-muted);
   --tab-text-color-focused-active: var(--text-muted);
@@ -287,20 +374,24 @@ body {
   --vault-profile-color: var(--text-normal);
 }
 
-/* Nor are the arrows of folders, in faint, to be any fainter. */
-.sidebar-spaces-styled :is(.mod-sidedock, .workspace-drawer) .tree-item-icon {
+/* Nor are the arrows of folders, in faint, to be any fainter. They turn with the text. */
+.sidebar-spaces-inked :is(.mod-sidedock, .workspace-drawer) .tree-item-icon {
   --icon-opacity: 1;
+}
+
+:is(.mod-sidedock, .workspace-drawer) .tree-item-icon {
+  transition: opacity 200ms;
 }
 
 /* Lines are a little of the text, so they show on any color. */
 .sidebar-spaces-styled :is(.workspace-ribbon, .mod-sidedock, .workspace-drawer) {
-  --divider-color: color-mix(in srgb, var(--sidebar-spaces-text-normal) 11%, transparent);
+  --divider-color: color-mix(in srgb, var(--text-normal) 11%, transparent);
   --background-modifier-border: var(--divider-color);
   --nav-indentation-guide-color: var(--divider-color);
 }
 
 /* Half clear, an icon would lose the distance just won. */
-.sidebar-spaces-styled .sidebar-spaces-tab.clickable-icon:not(.is-active, .is-dragged, :hover) {
+.sidebar-spaces-inked .sidebar-spaces-tab.clickable-icon:not(.is-active, .is-dragged, :hover) {
   opacity: 0.85;
 }
 
@@ -977,7 +1068,7 @@ button.sidebar-spaces-style-clear.clickable-icon {
 }
 
 /* In the corners that a round wheel leaves. */
-button.sidebar-spaces-dots.clickable-icon {
+button.sidebar-spaces-corner.clickable-icon {
   --icon-size: var(--icon-s);
   position: absolute;
   bottom: calc(var(--sidebar-spaces-edge) + 13px);
@@ -987,12 +1078,22 @@ button.sidebar-spaces-dots.clickable-icon {
   padding: var(--size-2-2);
 }
 
-button.sidebar-spaces-dots.clickable-icon:last-child {
+button.sidebar-spaces-corner.mod-notes {
+  top: calc(var(--sidebar-spaces-edge) + 13px);
+  bottom: auto;
+  translate: 0 -50%;
+}
+
+.is-mobile button.sidebar-spaces-corner.mod-notes {
+  display: none;
+}
+
+button.sidebar-spaces-corner.mod-more {
   left: auto;
   right: 0;
 }
 
-button.sidebar-spaces-dots.clickable-icon:disabled {
+button.sidebar-spaces-corner.clickable-icon:disabled {
   opacity: 0.3;
   pointer-events: none;
 }
@@ -1642,7 +1743,7 @@ body.is-phone .workspace-drawer .workspace-leaf-content[data-type="sidebar-space
   width: 240px;
 }
 
-.is-phone button.sidebar-spaces-dots.clickable-icon {
+.is-phone button.sidebar-spaces-corner.clickable-icon {
   padding: var(--size-4-3);
 }
 

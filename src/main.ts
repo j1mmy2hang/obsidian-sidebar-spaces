@@ -50,7 +50,7 @@ export default class SidebarSpacesPlugin extends Plugin {
 	private tab!: SpacesSettingTab;
 
 	async onload(): Promise<void> {
-		await this.loadSettings();
+		this.useSettings(await this.loadData());
 
 		const bases = this.registerBasesView(BASES_VIEW_TYPE, {
 			name: "Sidebar space",
@@ -119,7 +119,7 @@ export default class SidebarSpacesPlugin extends Plugin {
 		});
 	}
 
-	/* The last save, to tell it from a change made elsewhere. */
+	/* What the file last held, as far as is known here, to tell a change made elsewhere. */
 	private written = "";
 	private writing: Promise<void> = Promise.resolve();
 
@@ -143,14 +143,16 @@ export default class SidebarSpacesPlugin extends Plugin {
 		/* It holds a space from the settings being replaced. */
 		this.dialog?.close();
 		for (const space of this.settings.spaces) this.removeCommand(`go-to-${space.id}`);
-		await this.loadSettings();
+		this.useSettings(found);
 		for (const space of this.settings.spaces) this.addSpaceCommand(space);
 		this.syncViews();
 		this.tab.update();
 	}
 
-	private async loadSettings(): Promise<void> {
-		const saved = (await this.loadData()) as Partial<Settings> | null;
+	private useSettings(found: unknown): void {
+		/* Loaded counts as well as saved, or a change back to the last save would be missed. */
+		this.written = JSON.stringify(found);
+		const saved = found as Partial<Settings> | null;
 		this.settings = { ...DEFAULTS, ...saved, spaces: saved?.spaces ?? [] };
 	}
 

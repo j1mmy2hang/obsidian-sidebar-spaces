@@ -44,7 +44,8 @@ Your files stay where they are.
 - **Style a space:** edit the space and select the palette beside its name. Pick a color on the wheel or from
   [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the
   sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain. Text stays readable whatever you pick.
-  Styles blend as you swipe. Your notes keep their own look.
+  Styles blend as you swipe. On desktop your notes take on a trace of the color too, as tinted paper does. To keep them plain,
+  select the page in the corner of the wheel.
 - **Reorder spaces:** drag an icon sideways. On mobile, go to Settings → Sidebar Spaces.
 - **Delete a space:** go to Settings → Sidebar Spaces.
 - **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.

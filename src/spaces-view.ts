@@ -231,7 +231,7 @@ export class SpacesView extends ItemView {
 		if (!this.scroller.clientWidth) return this.light(i, i);
 		const at = this.position();
 		/* Already there, it would not scroll, and so never arrive. */
-		this.glide = Math.abs(at - i) * this.scroller.clientWidth < 1 ? null : { at, look: this.worn };
+		this.glide = at === i ? null : { at, look: this.worn };
 		const { win } = this.scroller;
 		const still = win.document.hidden || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		this.scroller.scrollTo({ left: this.offset(i), behavior: still ? "instant" : "smooth" });
@@ -279,9 +279,16 @@ export class SpacesView extends ItemView {
 	/* The icons as they are seen; in the page they stay in the order they were made. */
 	private tabs = () => this.plugin.settings.spaces.flatMap((space) => this.panes.get(space.id)?.tab ?? []);
 	private rtl = () => getComputedStyle(this.scroller).direction === "rtl";
-	private offset = (i: number) => i * this.scroller.clientWidth * (this.rtl() ? -1 : 1);
-	/* Where the scroller is, counted in spaces: 1.5 is halfway from the second to the third. */
-	private position = () => Math.abs(this.scroller.scrollLeft) / Math.max(1, this.scroller.clientWidth);
+	/* Not clientWidth, which is rounded: each space would be off by a little more. */
+	private width = () => Math.max(1, this.scroller.getBoundingClientRect().width);
+	private offset = (i: number) => i * this.width() * (this.rtl() ? -1 : 1);
+	/* Where the scroller is, counted in spaces: 1.5 is halfway from the second to the third.
+	   It stops at whole pixels and a space can start between two, so near enough is there. */
+	private position = () => {
+		const at = Math.abs(this.scroller.scrollLeft) / this.width();
+		const nearest = Math.round(at);
+		return Math.abs(at - nearest) * this.width() < 1 ? nearest : at;
+	};
 	private indexAt = () => Math.round(this.position());
 
 	private hold(): void {
