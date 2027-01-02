@@ -302,7 +302,7 @@ export class SpacesView extends ItemView {
 		this.makeRoom();
 		this.contentEl.toggleClass("has-no-names", !showName);
 		this.contentEl.toggleClass("has-no-actions", !this.plugin.showsActions());
-		this.contentEl.toggleClass("has-actions-below", actionPosition === "below");
+		this.contentEl.toggleClass("has-actions-below", actionPosition === "below" && this.plugin.showsActions());
 		this.contentEl.toggleClass("has-no-spaces", spaces.length === 0);
 		this.contentEl.style.setProperty("--spaces", String(Math.max(1, spaces.length)));
 

@@ -1,6 +1,7 @@
 /* The style of a space: what it is made of, and how the window wears it. */
+import { Platform } from "obsidian";
 import type { App } from "obsidian";
-import { setGlass } from "./internals.ts";
+import { drawersOf, setGlass } from "./internals.ts";
 
 /* Angles are in degrees, amounts in percent. */
 export interface SpaceStyle {
@@ -120,8 +121,9 @@ export function blend(from: Look, to: Look, onward: number): Look {
 	};
 }
 
-/* What shows the sheet, which on mobile is the drawer, and the notes, which change with it. */
-const SHEET = ".app-container, .titlebar, .status-bar, .workspace-drawer, .workspace-split.mod-root";
+/* What shows the sheet on a desktop, and the notes, which change with it. On mobile only the
+   drawers do. */
+const SHEET = ".app-container, .titlebar, .status-bar, .workspace-split.mod-root";
 
 /* Puts one look on the sheet and one on the text. The sheet changes all the way from a
    space to the next, so its look is only on the few elements that show it. What is on
@@ -134,7 +136,8 @@ export function wearStyle(app: App, sheet?: Look, text = sheet, glass = false): 
 	body.toggleClass("sidebar-spaces-inked", !!worn && !text?.bare);
 	body.toggleClass("sidebar-spaces-tinged", !!worn?.amounts.tinge);
 	put(body, worn && text);
-	body.querySelectorAll<HTMLElement>(SHEET).forEach((el) => put(el, worn));
+	const sheetEls = Platform.isMobile ? drawersOf(app) : body.querySelectorAll<HTMLElement>(SHEET);
+	sheetEls.forEach((el) => put(el, worn));
 	setGlass(app, glass && !!worn);
 }
 

@@ -127,9 +127,25 @@
   padding-inline-end: calc(var(--sidebar-spaces-edge) - var(--sidebar-spaces-air));
 }
 
+/* On mobile the list goes on under the buttons, and fades there. So pins start right below
+   them, and what comes first without pins says how much lower it is. */
+.is-mobile .sidebar-spaces-main {
+  --sidebar-spaces-before-row: 0px;
+  --sidebar-spaces-before-card: 5px;
+}
+
+.is-mobile .has-actions-below .sidebar-spaces-main {
+  --sidebar-spaces-before-row: 7px;
+  --sidebar-spaces-before-card: 13px;
+}
+
 .is-mobile .sidebar-spaces-head {
   --icon-size: 18px;
   --sidebar-spaces-air: 7px;
+  position: relative;
+  z-index: 1;
+  padding-top: 11px;
+  margin-bottom: calc(-1 * var(--sidebar-spaces-before-card));
 }
 
 /* The buttons in the middle of a row below the name, close enough to belong to it. */
@@ -200,6 +216,7 @@ button.sidebar-spaces-action.clickable-icon.mod-fold {
 
 /* The room that the name or the buttons gave the first row. The cards have a name still. */
 .has-no-names.has-no-actions .sidebar-spaces-main > .sidebar-spaces-list {
+  --sidebar-spaces-before-card: 0px;
   padding-top: var(--size-4-4);
 }
 
@@ -539,6 +556,8 @@ body {
 .sidebar-spaces-styled .workspace-drawer {
   --sidebar-spaces-solid: var(--sidebar-spaces-solid-middle);
   --mobile-sidebar-background: var(--sidebar-spaces-solid);
+  /* Prism paints the panes with this one. */
+  --background-secondary-alt: var(--sidebar-spaces-solid);
 }
 
 /* The grain lies on the sheet and under all that is on it. */
@@ -639,7 +658,7 @@ body {
 
 /* With no arrow in the list, all start where one would be. */
 .sidebar-spaces-list.is-flat .sidebar-spaces-row .tree-item-self:is(.nav-file-title, .nav-folder-title) {
-  padding-inline-start: var(--size-4-2);
+  padding-inline-start: var(--sidebar-spaces-around, var(--size-4-2));
 }
 
 .sidebar-spaces-row .tree-item-inner {
@@ -669,6 +688,7 @@ body {
 }
 
 .sidebar-spaces-empty {
+  margin-top: var(--sidebar-spaces-before-row, 0);
   padding: var(--size-4-2);
   font-size: var(--font-ui-small);
   color: var(--text-faint);
@@ -777,6 +797,10 @@ body {
   padding-inline: var(--sidebar-spaces-edge);
 }
 
+.is-mobile .sidebar-spaces-cards-head {
+  padding-top: 3px;
+}
+
 button.sidebar-spaces-back.clickable-icon {
   padding: var(--size-4-1);
   margin-inline-start: calc(-1 * var(--size-4-2));
@@ -807,33 +831,68 @@ button.sidebar-spaces-back.clickable-icon {
   inset: calc(-1 * var(--size-4-1)) -2px calc(-1 * var(--size-4-1)) calc(-1 * var(--size-4-1));
 }
 
-/* A line for the name, two for the first words and one for the date. The height is known
-   before the words are read, so nothing moves as they come in. */
-.mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-self {
-  --sidebar-spaces-line: round(calc(var(--nav-item-size) * 1.4), 1px);
+/* What a card is made of: how high a line of each text is, the room after it, the room
+   around them all, and that between two cards. */
+.mod-cards .sidebar-spaces-row:where(:not(.is-pin)) {
+  --sidebar-spaces-lines: 2;
+  --sidebar-spaces-name: round(calc(var(--nav-item-size) * 1.4), 1px);
+  --sidebar-spaces-words: var(--sidebar-spaces-name);
+  --sidebar-spaces-date: var(--sidebar-spaces-name);
+  --sidebar-spaces-after-name: 0px;
+  --sidebar-spaces-after-words: 0px;
+  --sidebar-spaces-around: var(--size-4-2);
+  --sidebar-spaces-between: 2px;
+}
+
+/* For a finger there is more of it, and the words are a little smaller than the name. */
+.is-mobile .mod-cards .sidebar-spaces-row:where(:not(.is-pin)) {
+  --sidebar-spaces-words-size: calc(var(--nav-item-size) - 1px);
+  --sidebar-spaces-words: round(calc(var(--sidebar-spaces-words-size) * 1.4), 1px);
+  --sidebar-spaces-date: round(calc(var(--font-ui-smaller) * 1.3), 1px);
+  --sidebar-spaces-after-name: 3px;
+  --sidebar-spaces-after-words: 6px;
+  --sidebar-spaces-around: 12px;
+  --sidebar-spaces-between: 6px;
+}
+
+/* How many lines the words have. */
+.mod-cards .sidebar-spaces-row.is-line {
+  --sidebar-spaces-lines: 1;
+}
+
+.mod-cards .sidebar-spaces-row.is-short {
+  --sidebar-spaces-lines: 0;
+}
+
+/* The text stays in line with the space's name, whatever the room around it. The height is
+   that of the text alone, so what a theme puts around it is never taken from the text. */
+.sidebar-spaces-list.mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-self {
   display: block;
-  height: calc(4 * var(--sidebar-spaces-line) + 2 * var(--size-4-2));
-  padding: var(--size-4-2);
-  line-height: var(--sidebar-spaces-line);
+  box-sizing: content-box;
+  height: calc(
+    var(--sidebar-spaces-name) + var(--sidebar-spaces-after-name)
+    + var(--sidebar-spaces-lines) * var(--sidebar-spaces-words) + min(1, var(--sidebar-spaces-lines)) * var(--sidebar-spaces-after-words)
+    + var(--sidebar-spaces-date)
+  );
+  margin: 0 calc(var(--size-4-2) - var(--sidebar-spaces-around)) var(--sidebar-spaces-between);
+  padding: var(--sidebar-spaces-around);
+  line-height: var(--sidebar-spaces-name);
 }
 
 /* The rows of a phone end in half circles, which is too round for a card. */
 .is-mobile .mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-self {
-  --nav-item-radius: var(--radius-l);
-}
-
-/* A note with no text, or another kind of file. */
-.mod-cards .sidebar-spaces-row.is-short .tree-item-self {
-  height: calc(2 * var(--sidebar-spaces-line) + 2 * var(--size-4-2));
+  --nav-item-radius: 14px;
 }
 
 /* A date: nothing to click, and nearer to its own notes than to those before. */
 .mod-cards .sidebar-spaces-row.is-date {
+  --sidebar-spaces-around: var(--size-4-2);
+  --sidebar-spaces-between: var(--nav-item-margin-bottom);
   pointer-events: none;
 }
 
-.mod-cards .sidebar-spaces-row.is-date .tree-item-self {
-  height: calc(var(--sidebar-spaces-line) + var(--size-4-4));
+.sidebar-spaces-list.mod-cards .sidebar-spaces-row.is-date .tree-item-self {
+  height: var(--sidebar-spaces-name);
   padding-block: var(--size-4-3) var(--size-4-1);
 }
 
@@ -847,6 +906,8 @@ button.sidebar-spaces-back.clickable-icon {
 
 .mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-inner {
   display: block;
+  height: var(--sidebar-spaces-name);
+  margin-bottom: var(--sidebar-spaces-after-name);
   font-weight: var(--font-semibold);
   color: var(--text-normal);
 }
@@ -854,11 +915,18 @@ button.sidebar-spaces-back.clickable-icon {
 .sidebar-spaces-preview {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: var(--sidebar-spaces-lines);
+  margin-bottom: var(--sidebar-spaces-after-words);
   overflow: hidden;
+  /* Themes can keep a row on one line, as Minimal does, or space it out. */
+  white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
   overflow-wrap: anywhere;
   /* Evened out, the words would jump between the lines at every new width. */
   text-wrap-style: auto;
+  font-size: var(--sidebar-spaces-words-size, inherit);
+  line-height: var(--sidebar-spaces-words);
   color: var(--text-muted);
 }
 
@@ -867,13 +935,15 @@ button.sidebar-spaces-back.clickable-icon {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-ui-smaller);
+  line-height: var(--sidebar-spaces-date);
   color: var(--text-faint);
 }
 
+/* Halfway between two cards. */
 .sidebar-spaces-row.has-line::after {
   content: "";
   position: absolute;
-  top: -1.5px;
+  top: calc(var(--sidebar-spaces-between) / -2 - 0.5px);
   inset-inline: var(--size-4-2);
   height: 1px;
   background: var(--background-modifier-border);
@@ -1884,12 +1954,14 @@ button.sidebar-spaces-kind:focus-visible {
 }
 
 .has-native-chrome.is-phone .sidebar-spaces {
+  --sidebar-spaces-title-size: 17px;
   --sidebar-spaces-edge: 28px;
   --sidebar-spaces-bar-edge: 28px;
 }
 
+/* As large as the vault's name above it. */
 .is-phone :is(.sidebar-spaces-title, .sidebar-spaces-cards-title) {
-  font-size: var(--font-ui-medium);
+  font-size: var(--sidebar-spaces-title-size, var(--font-ui-large));
 }
 
 /* The switcher is a bar of glass over the foot of the list, like the buttons

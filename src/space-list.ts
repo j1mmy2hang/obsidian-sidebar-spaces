@@ -3,9 +3,9 @@
    It draws only the rows near the window, each placed by a transform, so a
    space over ten thousand notes costs the same as one over ten. It wears the
    File Explorer's own classes, so themes style it without knowing about it. */
-import { Component, Keymap, Menu, normalizePath, Notice, requireApiVersion, setIcon, TFile, TFolder } from "obsidian";
+import { Component, Keymap, Menu, normalizePath, Notice, Platform, requireApiVersion, setIcon, TFile, TFolder } from "obsidian";
 import type { App, TAbstractFile } from "obsidian";
-import { metaOf, Previews } from "./card.ts";
+import { metaOf, Previews, widthOf } from "./card.ts";
 import { dragManager, isListed } from "./internals.ts";
 import type { DropResult } from "./internals.ts";
 import { buildCards, buildRows, contains, folderId, openedRow, titleOf, toggledFor } from "./tree.ts";
@@ -36,15 +36,16 @@ export interface SpaceHooks {
 	onLeave?(byKey: boolean): void;
 }
 
-/* Among cards, one without text is short, a date stands above its own, and a pin is a row as
-   in a list, where all are as high as that. */
-const SHAPES = ["row", "short", "date", "pin"] as const;
+/* Among cards, one can have a single line of words or none, a date stands above its own, and a
+   pin is a row as in a list, where all are as high as that. */
+const SHAPES = ["row", "line", "short", "date", "pin"] as const;
 type Shape = (typeof SHAPES)[number];
+const CARDS = ["short", "line", "row"] as const;
 
 /* What to add before the first row after the pins, by its shape in cards and as a row in a
    list. With the room a row has of its own, the pins are as far from it as from the name or
    the buttons above them. */
-const PINS_GAP_PX = { date: 0, row: 4, short: 4, pin: 0, list: 9 };
+const PINS_GAP_PX = { date: 8, row: 12, line: 12, short: 12, pin: 0, list: Platform.isMobile ? 12 : 9 };
 
 interface Drawn {
 	el: HTMLElement;
@@ -61,6 +62,12 @@ export class SpaceList extends Component {
 	/* Out of sight, one of every shape a row can have, to read its height from. */
 	private probes = new Map<Shape, HTMLElement>();
 	private heights = new Map<Shape, number>();
+	/* What a line of words on a card has: its width and its font. */
+	private lineEl: HTMLElement;
+	private lineWidth = 0;
+	private lineFont = "";
+	/* The room before the first row, when that is a row or a card. Pins have none. */
+	private before = { row: 0, card: 0 };
 
 	private content: Content | null = null;
 	private rows: Row[] = [];
@@ -108,6 +115,7 @@ export class SpaceList extends Component {
 			probeEl.createDiv("tree-item-self nav-file-title").createDiv({ cls: "tree-item-inner", text: "x" });
 			this.probes.set(shape, probeEl);
 		}
+		this.lineEl = this.probes.get("line")!.firstElementChild!.createDiv("sidebar-spaces-preview");
 		this.scrollEl.addClass(`mod-${this.drawnAs}`);
 	}
 
@@ -167,7 +175,11 @@ export class SpaceList extends Component {
 		this.clear();
 		this.heights.clear();
 		if (this.previews) this.removeChild(this.previews);
-		this.previews = layout === "cards" ? this.addChild(new Previews(this.app, () => this.draw(), () => this.rebuild())) : null;
+		const onRead = () => {
+			this.place();
+			this.draw();
+		};
+		this.previews = layout === "cards" ? this.addChild(new Previews(this.app, onRead, () => this.rebuild())) : null;
 	}
 
 	/* For something else to be shown, from the top and at once. */
@@ -228,7 +240,7 @@ export class SpaceList extends Component {
 		/* With nothing to unfold, no row need leave room for an arrow. */
 		this.scrollEl.toggleClass("is-flat", this.rows.every((row) => row.kind === "file" || row.open === null));
 		this.space?.onRows?.();
-		if (!this.rowHeight) this.readHeights();
+		if (!this.rowHeight) this.readSizes();
 		this.place();
 		this.draw(first ? undefined : before);
 
@@ -245,14 +257,15 @@ export class SpaceList extends Component {
 		const { pinCount, rows } = this;
 		this.shapes = rows.map((row) => this.shapeOf(row));
 		const gap = pinCount && pinCount < rows.length ? PINS_GAP_PX[this.previews ? this.shapes[pinCount] : "list"] : 0;
-		let bottom = 0;
+		const start = pinCount ? 0 : this.previews ? this.before.card : this.before.row;
+		let bottom = start;
 		this.tops = this.shapes.map((shape, i) => {
 			const top = bottom + (i === pinCount ? gap : 0);
 			bottom = top + (this.heights.get(shape) ?? 0);
 			return top;
 		});
 		/* With no pins yet, the top of the list is the place for them. */
-		this.pinsEnd = pinCount ? this.bottomOf(pinCount - 1) + PINS_REACH_PX : (this.heights.get("date") ?? 0) / 2;
+		this.pinsEnd = pinCount ? this.bottomOf(pinCount - 1) + PINS_REACH_PX : start + (this.heights.get("date") ?? 0) / 2;
 		this.sizerEl.style.height = `${bottom}px`;
 	}
 
@@ -264,17 +277,28 @@ export class SpaceList extends Component {
 		if (!this.previews) return "row";
 		if (row.kind !== "file") return "date";
 		if (row.pinned) return "pin";
-		return this.previews.hasText(row.item.file) ? "row" : "short";
+		return CARDS[this.previews.linesOf(row.item.file, (words) => widthOf(words, this.lineFont) <= this.lineWidth)];
 	}
 
 	private get rowHeight(): number {
 		return this.heights.get("row") ?? 0;
 	}
 
-	/* The heights belong to the theme and the note style, so they are read.
+	/* These belong to the theme, the note style and the width, so they are read.
 	   Says whether one changed; a list that is not laid out has none. */
-	private readHeights(): boolean {
-		let changed = false;
+	private readSizes(): boolean {
+		const { lineEl, scrollEl } = this;
+		const { fontStyle, fontWeight, fontSize, fontFamily } = lineEl.win.getComputedStyle(lineEl);
+		const font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+		const width = lineEl.clientWidth;
+		let changed = !!this.previews && !!width && (width !== this.lineWidth || font !== this.lineFont);
+		if (changed) [this.lineWidth, this.lineFont] = [width, font];
+		const style = scrollEl.win.getComputedStyle(scrollEl);
+		for (const kind of ["row", "card"] as const) {
+			const room = parseFloat(style.getPropertyValue(`--sidebar-spaces-before-${kind}`)) || 0;
+			changed ||= room !== this.before[kind];
+			this.before[kind] = room;
+		}
 		for (const [shape, probeEl] of this.probes) {
 			const { height } = probeEl.getBoundingClientRect();
 			if (!height || height === this.heights.get(shape)) continue;
@@ -285,7 +309,7 @@ export class SpaceList extends Component {
 	}
 
 	private measure(): void {
-		if (this.readHeights()) this.place();
+		if (this.readSizes()) this.place();
 		this.draw();
 	}
 
@@ -354,14 +378,14 @@ export class SpaceList extends Component {
 		selfEl.toggleClass("is-active", isActive(row));
 		selfEl.toggleClass("is-opened", row.id === this.opened?.id);
 		/* The line between two cards, but not along the one that is lit. */
-		const isCard = (shape?: Shape) => !!this.previews && (shape === "row" || shape === "short");
+		const isCard = (shape?: Shape) => !!this.previews && CARDS.some((card) => card === shape);
 		const card = isCard(this.shapes[at]);
 		el.toggleClass("has-line", card && isCard(this.shapes[at - 1]) && !isActive(row) && !isActive(this.rows[at - 1]));
 		for (const shape of SHAPES) el.toggleClass(`is-${shape}`, shape === this.shapes[at]);
 		selfEl.toggleClass("has-focus", row.id === this.focused);
 
 		const title = titleOf(row);
-		const preview = row.kind === "file" && this.shapes[at] === "row" ? this.previews?.of(row.item.file) : undefined;
+		const preview = row.kind === "file" && card && this.shapes[at] !== "short" ? this.previews?.of(row.item.file) : undefined;
 		const sort = this.content?.kind === "base" ? undefined : this.content?.sort;
 		const detail = row.kind !== "file" ? "" : card ? metaOf(row.item, sort) : row.item.detail;
 		const isPin = !!row.pinned && !row.depth;
@@ -790,7 +814,7 @@ export class SpaceList extends Component {
 	private openSlot(slot: number): void {
 		const isBetween = slot > 0 && slot < this.pinCount;
 		this.sizerEl.setCssProps({
-			"--sidebar-spaces-slot": `${slot ? Math.round(this.bottomOf(slot - 1)) + 3 : -1}px`,
+			"--sidebar-spaces-slot": `${slot ? Math.round(this.bottomOf(slot - 1)) + 3 : (this.tops[0] ?? 0) - 1}px`,
 			/* Between two pins is no room yet, so they part further. */
 			"--sidebar-spaces-step": isBetween ? "10px" : "6px",
 		});

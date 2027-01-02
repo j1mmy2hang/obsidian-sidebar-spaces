@@ -62,6 +62,13 @@ export function sidebarWidth(leaf: WorkspaceLeaf, width?: number): number | null
 	return side.size;
 }
 
+/* The sidebars of a phone or tablet. On an iPhone each is in a page of its own, so looking
+   through the window's would not find them. */
+export function drawersOf(app: App): HTMLElement[] {
+	const { leftSplit, rightSplit } = app.workspace as unknown as Record<string, { containerEl?: HTMLElement } | null>;
+	return [leftSplit, rightSplit].flatMap((side) => side?.containerEl ?? []);
+}
+
 /* Obsidian can only make a window of glass on a Mac. */
 export function canBeGlass(app: App): boolean {
 	const { customCss } = inside(app);
