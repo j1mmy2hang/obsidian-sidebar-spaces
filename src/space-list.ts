@@ -1,68 +1,114 @@
-/* One space's list of folders and notes.
+/* One space's list of folders and notes, or the cards beside it.
 
    It draws only the rows near the window, each placed by a transform, so a
    space over ten thousand notes costs the same as one over ten. It wears the
    File Explorer's own classes, so themes style it without knowing about it. */
 import { Component, Keymap, Menu, normalizePath, Notice, requireApiVersion, setIcon, TFile, TFolder } from "obsidian";
 import type { App, TAbstractFile } from "obsidian";
+import { metaOf, Previews } from "./card.ts";
 import { dragManager, isListed } from "./internals.ts";
 import type { DropResult } from "./internals.ts";
-import { buildRows, contains, folderId, toggledFor } from "./tree.ts";
-import type { Content, Row } from "./tree.ts";
+import { buildCards, buildRows, contains, folderId, openedRow, titleOf, toggledFor } from "./tree.ts";
+import type { Branch, Content, Layout, Row } from "./tree.ts";
 
 export const HOVER_SOURCE = "sidebar-spaces";
+/* Where the folder open beside a list is remembered, next to its folds. */
+const openedKey = (storageKey: string) => `${storageKey}-opened`;
+/* For a space that is gone. */
+export function forgetFolds(app: App, storageKey: string): void {
+	for (const key of [storageKey, openedKey(storageKey)]) app.saveLocalStorage(key, null);
+}
+/* A drop this far below the pins still pins. */
+const PINS_REACH_PX = 12;
 const OVERSCAN_PX = 300;
 const MOVE_MS = 200;
 const EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const EXPAND_ON_DRAG_MS = 750;
+
+/* The space a list shows: what it adds to a file's menu, where it keeps its pins, and
+   what it does when the rows change, or a folder or group is opened beside the list, by
+   the keyboard or not. `onLeave` is for the cards, when the keyboard goes back. */
+export interface SpaceHooks {
+	addMenuItems(menu: Menu, file: TAbstractFile): void;
+	savePins?(pins: string[]): void;
+	onRows?(): void;
+	onOpen?(byKey: boolean): void;
+	onLeave?(byKey: boolean): void;
+}
+
+/* Among cards, one without text is short, a date stands above its own, and a pin is a row as
+   in a list, where all are as high as that. */
+const SHAPES = ["row", "short", "date", "pin"] as const;
+type Shape = (typeof SHAPES)[number];
+
+/* What to add before the first row after the pins, by its shape in cards and as a row in a
+   list. With the room a row has of its own, the pins are as far from it as from the name or
+   the buttons above them. */
+const PINS_GAP_PX = { date: 0, row: 4, short: 4, pin: 0, list: 9 };
 
 interface Drawn {
 	el: HTMLElement;
 	selfEl: HTMLElement;
 	row: Row;
 	look: string;
+	open: boolean | null;
 }
 
 export class SpaceList extends Component {
 	readonly scrollEl: HTMLElement;
 	private sizerEl: HTMLElement;
 	private emptyEl: HTMLElement;
-	private probeEl: HTMLElement;
-	private rowHeight = 0;
+	/* Out of sight, one of every shape a row can have, to read its height from. */
+	private probes = new Map<Shape, HTMLElement>();
+	private heights = new Map<Shape, number>();
 
 	private content: Content | null = null;
 	private rows: Row[] = [];
 	private tops: number[] = [];
+	private shapes: Shape[] = [];
 	private pins: string[] = [];
 	/* How many rows are the pins and what is in them; they come first. */
 	private pinCount = 0;
 	/* How far down a drop still pins. */
 	private pinsEnd = 0;
+	/* The row above which the last dragged note would be pinned. */
+	private slot = 0;
 	private drawn = new Map<string, Drawn>();
 	private toggled: Set<string>;
+	/* In the "folders" layout: the id of the folder or group last opened, and the row
+	   that is open beside the list. */
+	private chosen: string | null;
+	opened: Branch | null = null;
+	/* How the rows are drawn now, and what the cards among them say. */
+	private drawnAs: Layout = "tree";
+	private previews: Previews | null = null;
 	private focused: string | null = null;
 	private renaming: string | null = null;
 	private renameNext: TAbstractFile | null = null;
 
-	/* `storageKey` remembers which folders are open, on this device. `space` is
-	   the one this shows: what it adds to a file's menu, where it keeps its pins,
-	   and what it does when the rows change. */
+	/* `storageKey` remembers which folders are open, on this device. */
 	constructor(
 		private app: App,
 		parentEl: HTMLElement,
 		private storageKey?: string,
-		private space?: { addMenuItems(menu: Menu, file: TAbstractFile): void; savePins(pins: string[]): void; onRows(): void },
+		private space?: SpaceHooks,
+		private layout: Layout = "tree",
 	) {
 		super();
 		const saved: unknown = storageKey ? app.loadLocalStorage(storageKey) : null;
 		this.toggled = new Set(Array.isArray(saved) ? (saved as string[]) : []);
+		this.chosen = storageKey ? (app.loadLocalStorage(openedKey(storageKey)) as string | null) : null;
 
 		this.scrollEl = parentEl.createDiv({ cls: "nav-files-container sidebar-spaces-list", attr: { tabindex: "0", role: "tree" } });
 		this.emptyEl = this.scrollEl.createDiv({ cls: "sidebar-spaces-empty" });
 		this.emptyEl.hide();
 		this.sizerEl = this.scrollEl.createDiv({ cls: "sidebar-spaces-sizer" });
-		this.probeEl = this.sizerEl.createDiv({ cls: "tree-item nav-file sidebar-spaces-row sidebar-spaces-probe", attr: { "aria-hidden": "true" } });
-		this.probeEl.createDiv("tree-item-self nav-file-title").createDiv({ cls: "tree-item-inner", text: "x" });
+		for (const shape of SHAPES) {
+			const probeEl = this.sizerEl.createDiv({ cls: `tree-item nav-file sidebar-spaces-row sidebar-spaces-probe is-${shape}`, attr: { "aria-hidden": "true" } });
+			probeEl.createDiv("tree-item-self nav-file-title").createDiv({ cls: "tree-item-inner", text: "x" });
+			this.probes.set(shape, probeEl);
+		}
+		this.scrollEl.addClass(`mod-${this.drawnAs}`);
 	}
 
 	onload(): void {
@@ -72,7 +118,7 @@ export class SpaceList extends Component {
 		this.registerEvent(app.vault.on("rename", (file, old) => this.onRename(file, old)));
 		const resizer = new ResizeObserver(() => this.measure());
 		resizer.observe(scrollEl);
-		resizer.observe(this.probeEl);
+		for (const probeEl of this.probes.values()) resizer.observe(probeEl);
 		this.register(() => resizer.disconnect());
 		this.register(() => scrollEl.remove());
 
@@ -106,6 +152,33 @@ export class SpaceList extends Component {
 		this.emptyEl.setText("No note");
 	}
 
+	setLayout(layout: Layout): void {
+		if (layout === this.layout) return;
+		this.layout = layout;
+		if (this.content) this.rebuild();
+	}
+
+	/* Rows drawn another way have nothing in common, so all start anew. */
+	private drawAs(layout: Layout): void {
+		if (layout === this.drawnAs) return;
+		this.scrollEl.removeClass(`mod-${this.drawnAs}`);
+		this.scrollEl.addClass(`mod-${layout}`);
+		this.drawnAs = layout;
+		this.clear();
+		this.heights.clear();
+		if (this.previews) this.removeChild(this.previews);
+		this.previews = layout === "cards" ? this.addChild(new Previews(this.app, () => this.draw(), () => this.rebuild())) : null;
+	}
+
+	/* For something else to be shown, from the top and at once. */
+	clear(): void {
+		for (const { el } of this.drawn.values()) el.remove();
+		this.drawn.clear();
+		this.rows = [];
+		this.renaming = null;
+		this.scrollEl.scrollTop = 0;
+	}
+
 	setPins(pins: string[]): void {
 		if (pins.join("\n") === this.pins.join("\n")) return;
 		this.pins = pins;
@@ -127,8 +200,8 @@ export class SpaceList extends Component {
 
 	/* Whether any folder or group is open, or null when there is none. */
 	get isOpen(): boolean | null {
-		const folds = this.rows.filter((row) => row.kind !== "file");
-		return folds.length ? folds.some((row) => row.open) : null;
+		const folds = this.rows.filter((row) => row.kind !== "file" && row.open !== null);
+		return folds.length ? folds.some((row) => row.kind !== "file" && row.open) : null;
 	}
 
 	toggleAll(): void {
@@ -141,15 +214,21 @@ export class SpaceList extends Component {
 	/* --- rows ------------------------------------------------------------- */
 
 	private rebuild(): void {
+		const pins = this.pins.flatMap((path) => this.app.vault.getAbstractFileByPath(path) ?? []);
+		const listed = (file: TFile) => isListed(this.app, file);
+		const { content, layout } = this;
+		const build = (toggled: Pick<Set<string>, "has">) => (content ? buildRows(content, toggled, listed, pins, layout) : []);
+		const rows = layout === "cards" ? [] : build(this.toggled);
+		this.drawAs(layout === "folders" && rows.every((row) => row.kind === "file") ? "cards" : layout);
 		const before = new Map(this.rows.map((row, i) => [row.id, this.tops[i]]));
 		const first = this.rows.length === 0;
-		const pins = this.pins.flatMap((path) => this.app.vault.getAbstractFileByPath(path) ?? []);
-		this.rows = this.content ? buildRows(this.content, this.toggled, (file) => isListed(this.app, file), pins) : [];
+		this.rows = content && this.drawnAs === "cards" ? buildCards(content, listed, pins) : rows;
+		this.opened = this.drawnAs === "folders" ? openedRow(rows, this.chosen, () => build({ has: () => true })) : null;
 		this.pinCount = this.rows.filter((row) => row.pinned).length;
-		/* With nothing to unfold, notes need not leave room for an arrow. */
-		this.scrollEl.toggleClass("is-flat", this.rows.every((row) => row.kind === "file"));
-		this.space?.onRows();
-		if (!this.rowHeight) this.readHeight();
+		/* With nothing to unfold, no row need leave room for an arrow. */
+		this.scrollEl.toggleClass("is-flat", this.rows.every((row) => row.kind === "file" || row.open === null));
+		this.space?.onRows?.();
+		if (!this.rowHeight) this.readHeights();
 		this.place();
 		this.draw(first ? undefined : before);
 
@@ -163,28 +242,50 @@ export class SpaceList extends Component {
 	}
 
 	private place(): void {
-		const { rowHeight, pinCount } = this;
-		/* Room for the line between the pins and the rest. */
-		const room = Math.round((rowHeight * 2) / 3);
-		const gap = pinCount && pinCount < this.rows.length ? room : 0;
+		const { pinCount, rows } = this;
+		this.shapes = rows.map((row) => this.shapeOf(row));
+		const gap = pinCount && pinCount < rows.length ? PINS_GAP_PX[this.previews ? this.shapes[pinCount] : "list"] : 0;
+		let bottom = 0;
+		this.tops = this.shapes.map((shape, i) => {
+			const top = bottom + (i === pinCount ? gap : 0);
+			bottom = top + (this.heights.get(shape) ?? 0);
+			return top;
+		});
 		/* With no pins yet, the top of the list is the place for them. */
-		this.pinsEnd = pinCount ? pinCount * rowHeight + room : rowHeight / 2;
-		this.tops = this.rows.map((_, i) => i * rowHeight + (i < pinCount ? 0 : gap));
-		this.sizerEl.style.height = `${this.rows.length * rowHeight + gap}px`;
-		this.sizerEl.setCssProps({ "--sidebar-spaces-pins-gap": `${gap}px` });
+		this.pinsEnd = pinCount ? this.bottomOf(pinCount - 1) + PINS_REACH_PX : (this.heights.get("date") ?? 0) / 2;
+		this.sizerEl.style.height = `${bottom}px`;
 	}
 
-	/* The row height belongs to the theme and the note style, so it is read.
-	   Says whether it changed; a list that is not laid out has none. */
-	private readHeight(): boolean {
-		const height = this.probeEl.getBoundingClientRect().height;
-		if (!height || height === this.rowHeight) return false;
-		this.rowHeight = height;
-		return true;
+	private bottomOf(i: number): number {
+		return this.tops[i] + (this.heights.get(this.shapes[i]) ?? 0);
+	}
+
+	private shapeOf(row: Row): Shape {
+		if (!this.previews) return "row";
+		if (row.kind !== "file") return "date";
+		if (row.pinned) return "pin";
+		return this.previews.hasText(row.item.file) ? "row" : "short";
+	}
+
+	private get rowHeight(): number {
+		return this.heights.get("row") ?? 0;
+	}
+
+	/* The heights belong to the theme and the note style, so they are read.
+	   Says whether one changed; a list that is not laid out has none. */
+	private readHeights(): boolean {
+		let changed = false;
+		for (const [shape, probeEl] of this.probes) {
+			const { height } = probeEl.getBoundingClientRect();
+			if (!height || height === this.heights.get(shape)) continue;
+			this.heights.set(shape, height);
+			changed = true;
+		}
+		return changed;
 	}
 
 	private measure(): void {
-		if (this.readHeight()) this.place();
+		if (this.readHeights()) this.place();
 		this.draw();
 	}
 
@@ -211,7 +312,7 @@ export class SpaceList extends Component {
 			keep.add(row.id);
 			let item = this.drawn.get(row.id);
 			if (!item) this.drawn.set(row.id, (item = this.create(row)));
-			this.update(item, row, active);
+			this.update(item, i, active);
 			item.el.style.transform = `translateY(${y}px)`;
 			if (!animate) continue;
 			const old = before.get(row.id);
@@ -240,30 +341,44 @@ export class SpaceList extends Component {
 		const el = this.sizerEl.createDiv({ cls: "tree-item sidebar-spaces-row", attr: { role: "treeitem" } });
 		const selfEl = el.createDiv("tree-item-self is-clickable");
 		el.dataset.id = row.id;
-		return { el, selfEl, row, look: "" };
+		return { el, selfEl, row, look: "", open: null };
 	}
 
-	private update(item: Drawn, row: Row, active: TFile | null): void {
+	private update(item: Drawn, at: number, active: TFile | null): void {
+		const row = this.rows[at];
 		item.row = row;
 		if (row.id === this.renaming) return;
 		const { el, selfEl } = item;
-		el.toggleClass("is-below-pins", this.pinCount > 0 && row === this.rows[this.pinCount]);
-		selfEl.toggleClass("is-active", row.kind === "file" && row.item.file === active);
+		el.toggleClass("is-past-slot", at >= this.slot);
+		const isActive = (other?: Row) => other?.kind === "file" && other.item.file === active;
+		selfEl.toggleClass("is-active", isActive(row));
+		selfEl.toggleClass("is-opened", row.id === this.opened?.id);
+		/* The line between two cards, but not along the one that is lit. */
+		const isCard = (shape?: Shape) => !!this.previews && (shape === "row" || shape === "short");
+		const card = isCard(this.shapes[at]);
+		el.toggleClass("has-line", card && isCard(this.shapes[at - 1]) && !isActive(row) && !isActive(this.rows[at - 1]));
+		for (const shape of SHAPES) el.toggleClass(`is-${shape}`, shape === this.shapes[at]);
 		selfEl.toggleClass("has-focus", row.id === this.focused);
 
-		const title = row.kind === "file" ? row.item.title : row.kind === "folder" ? row.folder.name : row.label;
-		const detail = row.kind === "file" ? row.item.detail : "";
-		const look = JSON.stringify([title, detail, row.depth, row.kind !== "file" && row.open]);
-		if (look === item.look) return;
-		const redraw = !item.look || row.kind === "file";
+		const title = titleOf(row);
+		const preview = row.kind === "file" && this.shapes[at] === "row" ? this.previews?.of(row.item.file) : undefined;
+		const sort = this.content?.kind === "base" ? undefined : this.content?.sort;
+		const detail = row.kind !== "file" ? "" : card ? metaOf(row.item, sort) : row.item.detail;
+		const isPin = !!row.pinned && !row.depth;
+		const open = row.kind === "file" ? null : row.open;
+		const canFold = open !== null;
+		const look = JSON.stringify([card, isPin, title, detail, preview, row.depth, canFold]);
+		const redraw = look !== item.look;
+		if (!redraw && open === item.open) return;
 		item.look = look;
+		item.open = open;
 
 		el.style.setProperty("--depth", String(row.depth));
 		el.setAttr("aria-level", row.depth + 1);
-		if (row.kind !== "file") {
-			el.setAttr("aria-expanded", row.open);
-			el.toggleClass("is-collapsed", !row.open);
-			selfEl.querySelector(".collapse-icon")?.toggleClass("is-collapsed", !row.open);
+		if (canFold) {
+			el.setAttr("aria-expanded", open);
+			el.toggleClass("is-collapsed", !open);
+			selfEl.querySelector(".collapse-icon")?.toggleClass("is-collapsed", !open);
 		}
 		/* An open or shut folder keeps its elements, so its arrow can turn. */
 		if (!redraw) return;
@@ -273,21 +388,29 @@ export class SpaceList extends Component {
 			selfEl.dataset.path = file.path;
 			selfEl.draggable = !!dragManager(this.app);
 		}
-		if (row.kind !== "file") {
-			selfEl.addClass("mod-collapsible");
+		selfEl.toggleClass("mod-collapsible", canFold);
+		if (canFold) {
 			const arrowEl = selfEl.createDiv("tree-item-icon collapse-icon");
 			setIcon(arrowEl, "right-triangle");
-			arrowEl.toggleClass("is-collapsed", !row.open);
+			arrowEl.toggleClass("is-collapsed", !open);
 		}
 		/* A group is dressed as a folder; only its colour is its own. */
 		const kind = row.kind === "file" ? "nav-file" : "nav-folder";
 		el.addClass(kind);
 		selfEl.addClass(`${kind}-title`);
 		el.toggleClass("sidebar-spaces-heading", row.kind === "heading");
+		if (isPin) setIcon(selfEl.createDiv("sidebar-spaces-mark"), "lucide-pin");
+		/* Without a tree, not every folder has an arrow to be known by, and no group has. */
+		if (row.kind !== "file" && this.drawnAs === "folders") setIcon(selfEl.createDiv("sidebar-spaces-mark"), row.kind === "folder" ? "lucide-folder" : "lucide-layers-2");
 		selfEl.createDiv({
 			cls: `tree-item-inner ${kind}-title-content`,
 			text: title,
 		});
+		if (card) {
+			if (preview !== undefined) selfEl.createDiv({ cls: "sidebar-spaces-preview", text: preview });
+			selfEl.createDiv({ cls: "sidebar-spaces-meta", text: detail });
+			return;
+		}
 		if (detail) selfEl.createDiv({ cls: "sidebar-spaces-detail", text: detail });
 		if (row.kind === "file" && row.item.file.extension !== "md") {
 			selfEl.createDiv({ cls: "nav-file-tag", text: row.item.file.extension });
@@ -306,20 +429,25 @@ export class SpaceList extends Component {
 	}
 
 	private save(): void {
-		if (this.storageKey) this.app.saveLocalStorage(this.storageKey, this.toggled.size ? [...this.toggled] : null);
+		const { app, storageKey } = this;
+		if (!storageKey) return;
+		app.saveLocalStorage(storageKey, this.toggled.size ? [...this.toggled] : null);
+		app.saveLocalStorage(openedKey(storageKey), this.chosen);
 	}
 
 	/* An open folder stays open under its new name. */
 	private onRename(file: TAbstractFile, old: string): void {
 		if (!(file instanceof TFolder)) return;
-		let changed = false;
-		for (const id of [...this.toggled]) {
-			if (id !== folderId(old) && !id.startsWith(folderId(old) + "/")) continue;
+		const isMoved = (id: string) => id === folderId(old) || id.startsWith(folderId(old) + "/");
+		const renamed = (id: string) => folderId(file.path) + id.slice(folderId(old).length);
+		const moved = [...this.toggled].filter(isMoved);
+		for (const id of moved) {
 			this.toggled.delete(id);
-			this.toggled.add(folderId(file.path) + id.slice(folderId(old).length));
-			changed = true;
+			this.toggled.add(renamed(id));
 		}
-		if (changed) this.save();
+		const isChosen = !!this.chosen && isMoved(this.chosen);
+		if (this.chosen && isChosen) this.chosen = renamed(this.chosen);
+		if (moved.length || isChosen) this.save();
 		/* The new pins may come only after this, and until then it would be unpinned. */
 		this.pins = this.pins.map((pin) => (pin === old ? file.path : pin));
 		this.rebuild();
@@ -331,38 +459,61 @@ export class SpaceList extends Component {
 		const hit = this.hit(evt);
 		if (!hit || hit.row.id === this.renaming || evt.defaultPrevented) return;
 		evt.preventDefault();
+		/* The ring is the keyboard's. */
+		this.focus(null);
 		this.activate(hit.row, evt);
 	}
 
 	private activate(row: Row, evt: MouseEvent | KeyboardEvent): void {
-		if (row.kind === "file") void this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(row.item.file);
-		else if (!("button" in evt) || evt.button === 0) this.toggle(row.id);
+		if (row.kind === "file") return void this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(row.item.file);
+		const byKey = !("button" in evt);
+		if (!byKey && evt.button !== 0) return;
+		/* Beside the list it opens by its row; only the arrow unfolds it. */
+		const onArrow = !byKey && !!(evt.target as HTMLElement).closest(".collapse-icon");
+		if (this.layout === "tree" || onArrow) return this.toggle(row.id);
+		this.chosen = row.id;
+		this.opened = row;
+		this.save();
+		this.draw();
+		this.space?.onOpen?.(byKey);
+	}
+
+	/* For the keyboard, as it goes from the list to the cards and back. */
+	takeFocus(id = this.rows.find((row) => row.kind === "file")?.id): void {
+		this.scrollEl.focus({ preventScroll: true });
+		if (!id) return;
+		this.reveal(id);
+		this.focus(id);
 	}
 
 	private onKey(evt: KeyboardEvent): void {
-		if (this.renaming || evt.isComposing || !this.rows.length) return;
-		const at = this.rows.findIndex((row) => row.id === this.focused);
-		const row = this.rows[at];
+		/* The dates among the cards are passed over. */
+		const rows = this.drawnAs === "cards" ? this.rows.filter((row) => row.kind === "file") : this.rows;
+		if (this.renaming || evt.isComposing || !rows.length) return;
+		const at = rows.findIndex((row) => row.id === this.focused);
+		const row = rows[at];
 		const go = (i: number) => {
-			const next = this.rows[Math.min(Math.max(i, 0), this.rows.length - 1)];
+			const next = rows[Math.min(Math.max(i, 0), rows.length - 1)];
 			this.reveal(next.id);
 			this.focus(next.id);
 		};
 		if (evt.key === "ArrowDown") go(at + 1);
-		else if (evt.key === "ArrowUp") go(at < 0 ? this.rows.length - 1 : at - 1);
+		else if (evt.key === "ArrowUp") go(at < 0 ? rows.length - 1 : at - 1);
 		else if (evt.key === "Home") go(0);
-		else if (evt.key === "End") go(this.rows.length - 1);
+		else if (evt.key === "End") go(rows.length - 1);
 		else if (!row) return;
 		else if (evt.key === "Enter") this.activate(row, evt);
 		else if (evt.key === "F2" && row.kind !== "heading") this.startRename(row.id);
 		else if (evt.key === "ArrowRight") {
-			if (row.kind !== "file" && !row.open) this.toggle(row.id);
+			if (row.kind !== "file" && row.open === false) this.toggle(row.id);
+			else if (row.kind !== "file" && this.layout === "folders") this.activate(row, evt);
 			else go(at + 1);
 		} else if (evt.key === "ArrowLeft") {
-			if (row.kind !== "file" && row.open) this.toggle(row.id);
+			if (this.layout === "cards") this.space?.onLeave?.(true);
+			else if (row.kind !== "file" && row.open) this.toggle(row.id);
 			else {
 				let parent = at - 1;
-				while (parent > 0 && (this.rows[parent].kind === "file" || this.rows[parent].depth >= row.depth)) parent--;
+				while (parent > 0 && (rows[parent].kind === "file" || rows[parent].depth >= row.depth)) parent--;
 				go(parent);
 			}
 		} else return;
@@ -379,9 +530,11 @@ export class SpaceList extends Component {
 		if (i < 0) return;
 		const { scrollEl, sizerEl } = this;
 		const top = this.tops[i] + sizerEl.offsetTop;
-		const bottom = top + this.rowHeight;
+		const bottom = this.bottomOf(i) + sizerEl.offsetTop;
+		/* Clear of the switcher, which floats over the foot of the list. */
+		const height = scrollEl.clientHeight - (parseFloat(scrollEl.win.getComputedStyle(scrollEl).scrollPaddingBottom) || 0);
 		if (top < scrollEl.scrollTop) scrollEl.scrollTop = top;
-		else if (bottom > scrollEl.scrollTop + scrollEl.clientHeight) scrollEl.scrollTop = bottom - scrollEl.clientHeight;
+		else if (bottom > scrollEl.scrollTop + height) scrollEl.scrollTop = bottom - height;
 		this.draw();
 	}
 
@@ -404,13 +557,16 @@ export class SpaceList extends Component {
 					.setIcon("lucide-edit")
 					.onClick((e) => void this.createNote(file, Keymap.isModEvent(e))),
 			);
-			menu.addItem((item) =>
-				item
-					.setSection("action-primary")
-					.setTitle("New folder")
-					.setIcon("lucide-folder-plus")
-					.onClick(() => void this.createFolder(file)),
-			);
+			/* Beside the list are notes only, so a new folder would not be seen there. */
+			if (this.layout !== "cards") {
+				menu.addItem((item) =>
+					item
+						.setSection("action-primary")
+						.setTitle("New folder")
+						.setIcon("lucide-folder-plus")
+						.onClick(() => void this.createFolder(file)),
+				);
+			}
 		}
 		if (hit) {
 			menu.addItem((item) =>
@@ -532,11 +688,16 @@ export class SpaceList extends Component {
 		const dropEl = this.scrollEl.parentElement ?? this.scrollEl;
 		dragManager(this.app)?.handleDrop(dropEl, (evt, source, hovering) => {
 			if (!source || !this.content) return;
-			const hit = this.hit(evt);
-			const own = this.space && source.file && contains(this.content, source.file) ? source.file.path : null;
+			/* A card let go among the cards stays where it is, also out of a subfolder. */
+			if (this.layout === "cards" && source.source === this) return;
+			const isOver = this.scrollEl.contains(evt.target as Node);
+			const y = this.yOf(evt);
+			/* Among the cards, a drop goes into the folder they are of. */
+			const hit = this.layout !== "cards" && isOver ? this.drawn.get(this.rows[this.indexAt(y)]?.id) : null;
+			const own = this.space?.savePins && source.file && contains(this.content, source.file) ? source.file.path : null;
 			/* Brought in from elsewhere, a pinned file is a file like any other. */
 			const isPin = own !== null && source.source === this && this.pins.includes(own);
-			const slot = own === null ? null : this.pinSlot(evt, isPin);
+			const slot = own === null ? null : this.pinSlot(y, isPin);
 			const id = hovering && slot === null && !isPin && hit?.row.kind === "folder" && !hit.row.open ? hit.row.id : null;
 			if (id !== over) {
 				over = id;
@@ -549,7 +710,7 @@ export class SpaceList extends Component {
 					}, EXPAND_ON_DRAG_MS);
 				}
 			}
-			if (slot === null && !this.scrollEl.contains(evt.target as Node)) return;
+			if (slot === null && !isOver) return;
 			if (own !== null && (isPin || slot !== null)) return this.dropPin(own, slot, hovering);
 			if (this.content.kind === "base") return;
 			/* A pinned note is not where its folder is, so nothing goes beside it. */
@@ -569,21 +730,37 @@ export class SpaceList extends Component {
 		});
 	}
 
+	/* How far down the list the pointer is, and the row there: by where the rows belong, and
+	   not where they are drawn, as they make way for the line. */
+	private yOf(evt: DragEvent): number {
+		const { scrollEl, sizerEl } = this;
+		return evt.clientY - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop - sizerEl.offsetTop;
+	}
+
+	private indexAt(y: number): number {
+		return this.tops.findIndex((top, i) => y >= top && y < this.bottomOf(i));
+	}
+
 	/* The row above which a drop here would pin: the nearest pin, or the first row
 	   after them. Null where it would not. */
-	private pinSlot(evt: DragEvent, isPin: boolean): number | null {
-		const { rows, pinCount, rowHeight } = this;
-		const top = evt.clientY - this.sizerEl.getBoundingClientRect().top;
-		if (top >= this.pinsEnd) return null;
-		const y = top / rowHeight;
+	private pinSlot(y: number, isPin: boolean): number | null {
+		const { rows, tops, pinCount } = this;
+		if (y >= this.pinsEnd) return null;
 		/* A pin only changes place. Anything else can also go into a folder, by the
-		   middle of it or the rows in it. */
-		const at = Math.floor(y);
-		const over = at < Math.max(pinCount, 1) ? rows[at] : undefined;
-		const isInside = !!over && (over.depth > 0 || (over.kind === "folder" && Math.abs(y - at - 0.5) < 0.25));
+		   middle of it or the rows in it, which follow an open one at once. */
+		const at = this.indexAt(y);
+		const over = rows[at] as Row | undefined;
+		const part = (y - tops[at]) / (this.bottomOf(at) - tops[at]);
+		const isInside = !!over && (over.depth > 0 || (over.kind === "folder" && part > 0.25 && (part < 0.75 || !!over.open)));
 		if (isInside && !isPin) return null;
 		let slot = pinCount;
-		for (let i = 0; i < pinCount; i++) if (!rows[i].depth && Math.abs(i - y) < Math.abs(slot - y)) slot = i;
+		let near = pinCount ? Math.abs(this.bottomOf(pinCount - 1) - y) : 0;
+		for (let i = 0; i < pinCount; i++) {
+			const off = Math.abs(tops[i] - y);
+			if (rows[i].depth || off >= near) continue;
+			slot = i;
+			near = off;
+		}
 		return slot;
 	}
 
@@ -592,7 +769,7 @@ export class SpaceList extends Component {
 		const pins = this.pins.filter((pin) => pin !== path);
 		const isNew = pins.length === this.pins.length;
 		if (slot === null) {
-			if (!hovering) this.space?.savePins(pins);
+			if (!hovering) this.space?.savePins?.(pins);
 			return { action: "Unpin", dropEffect: "move" };
 		}
 		const from = (i: number) => this.rows.slice(i, this.pinCount).filter((row) => !row.depth).map((row) => fileOf(row)?.path);
@@ -602,11 +779,24 @@ export class SpaceList extends Component {
 		if (!isNew && next === shown[shown.indexOf(path) + 1]) return { dropEffect: "move" };
 		if (!hovering) {
 			pins.splice(next ? pins.indexOf(next) : pins.length, 0, path);
-			this.space?.savePins(pins);
+			this.space?.savePins?.(pins);
 		}
-		const isLast = slot > 0 && slot === this.pinCount;
-		const hoverEl = this.drawn.get(this.rows[isLast ? slot - 1 : slot].id)?.el;
-		return { action: isNew ? "Pin" : "Move here", dropEffect: "move", hoverEl, hoverClass: isLast ? "is-drop-below" : "is-drop-above" };
+		this.openSlot(slot);
+		return { action: isNew ? "Pin" : "Move here", dropEffect: "move", hoverEl: this.sizerEl, hoverClass: "is-pinning" };
+	}
+
+	/* Places the line, and marks the rows that make way for it. They do so for as long as
+	   Obsidian keeps the class of the drop on the list. */
+	private openSlot(slot: number): void {
+		const isBetween = slot > 0 && slot < this.pinCount;
+		this.sizerEl.setCssProps({
+			"--sidebar-spaces-slot": `${slot ? Math.round(this.bottomOf(slot - 1)) + 3 : -1}px`,
+			/* Between two pins is no room yet, so they part further. */
+			"--sidebar-spaces-step": isBetween ? "10px" : "6px",
+		});
+		if (slot === this.slot) return;
+		this.slot = slot;
+		this.draw();
 	}
 
 	private async move(files: TAbstractFile[], target: TFolder): Promise<void> {

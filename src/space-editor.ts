@@ -1,7 +1,7 @@
 /* Editing one space: its name and icon, and the folder or base it shows. A base
    comes with the real Bases toolbar on it. Settings and the sidebar's "Edit space" both open this. */
-import { ButtonComponent, Component, FuzzySuggestModal, getIconIds, Modal, Platform, Setting, setIcon, TFile, TFolder } from "obsidian";
-import type { App, FuzzyMatch } from "obsidian";
+import { Component, FuzzySuggestModal, getIconIds, Modal, Platform, Setting, setIcon, TFile, TFolder } from "obsidian";
+import type { App, ButtonComponent, FuzzyMatch } from "obsidian";
 import { EMPTY_BASE, renderEditable, viewNames } from "./base-view.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
@@ -47,7 +47,7 @@ class SourceEditor extends Component {
 		new Setting(sortEl.createDiv("setting-group").createDiv("setting-items")).setName("Sort by").addDropdown((dropdown) =>
 			dropdown
 				.addOptions(SORT_NAMES)
-				.setValue(space.sort ?? "alphabetical")
+				.setValue(plugin.sortOf(space))
 				.onChange((sort) => update({ sort: sort as SortBy })),
 		);
 		/* Only for a base, so it folds away as soon as the other card is chosen.
@@ -420,25 +420,6 @@ export class NewSpaceModal extends Modal {
 		this.source?.unload();
 		this.style?.unload();
 		this.contentEl.empty();
-	}
-}
-
-export class ConfirmModal extends Modal {
-	constructor(app: App, title: string, text: string, action: string, run: () => unknown) {
-		super(app);
-		this.setTitle(title);
-		this.setContent(text);
-		this.modalEl.addClass("sidebar-spaces-confirm");
-		/* Cancel comes first, so it has the focus and Return is safe. */
-		const buttonsEl = this.modalEl.createDiv("sidebar-spaces-confirm-buttons");
-		new ButtonComponent(buttonsEl).setButtonText("Cancel").onClick(() => this.close());
-		new ButtonComponent(buttonsEl)
-			.setButtonText(action)
-			.setDestructive()
-			.onClick(() => {
-				this.close();
-				void run();
-			});
 	}
 }
 

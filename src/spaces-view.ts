@@ -6,7 +6,8 @@
 import { Component, ItemView, Keymap, Menu, setIcon, setTooltip, TFolder } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { openSort, SpaceQuery } from "./base-view.ts";
-import { renewGlass } from "./internals.ts";
+import { CardsPane } from "./cards-pane.ts";
+import { renewGlass, sidebarWidth } from "./internals.ts";
 import type SidebarSpacesPlugin from "./main.ts";
 import type { Space } from "./main.ts";
 import { PathWatch } from "./path-watch.ts";
@@ -19,6 +20,10 @@ import type { SortBy } from "./tree.ts";
 export const VIEW_TYPE = "sidebar-spaces";
 const CURRENT_KEY = "sidebar-spaces-current";
 export const foldsKey = (space: Space) => `sidebar-spaces-folds-${space.id}`;
+/* The width of the sidebar from before it made room for the cards, on this device. */
+const WIDTH_KEY = "sidebar-spaces-width";
+const LIST_PX = 300;
+const CARDS_PX = 300;
 const SWIPE_SLOP_PX = 10;
 const DRAG_SLOP_PX = 5;
 /* How long the window takes between a style and the theme's own look. */
@@ -35,6 +40,7 @@ class Pane extends Component {
 	readonly el: HTMLElement;
 	readonly tab: HTMLElement = createDiv({ cls: "sidebar-spaces-tab clickable-icon", attr: { role: "tab" } });
 	readonly list: SpaceList;
+	private cards: CardsPane | null = null;
 	private titleEl: HTMLElement;
 	/* The buttons that go with the name. Some are only for one kind of space. */
 	private actions: { el: HTMLElement; only?: Space["kind"] }[] = [];
@@ -45,6 +51,7 @@ class Pane extends Component {
 	private queryEl: HTMLElement;
 	private source: PathWatch | SpaceQuery | null = null;
 	private shown = "";
+	private addMenuItems = (menu: Menu, file: TAbstractFile) => this.view.addFileItems(menu, this.space, file);
 
 	constructor(
 		private view: SpacesView,
@@ -52,7 +59,8 @@ class Pane extends Component {
 	) {
 		super();
 		this.el = createDiv("sidebar-spaces-pane");
-		const headEl = this.el.createDiv("sidebar-spaces-head");
+		const mainEl = this.el.createDiv("sidebar-spaces-main");
+		const headEl = mainEl.createDiv("sidebar-spaces-head");
 		this.titleEl = headEl.createDiv({ cls: "sidebar-spaces-title", attr: { role: "button" } });
 		const button = (label: string, icon: string, run: (evt: MouseEvent) => void, only?: Space["kind"]) => {
 			const el = headEl.createEl("button", { cls: "sidebar-spaces-action clickable-icon", attr: { "aria-label": label } });
@@ -73,13 +81,21 @@ class Pane extends Component {
 		this.foldEl = button("", "", () => this.list.toggleAll());
 		this.foldEl.addClass("mod-fold");
 		button("Edit space", "lucide-sliders-horizontal", () => view.plugin.editSpace(this.space));
-		this.list = this.addChild(new SpaceList(view.app, this.el, foldsKey(space), {
-			addMenuItems: (menu, file) => view.addFileItems(menu, this.space, file),
+		this.list = this.addChild(new SpaceList(view.app, mainEl, foldsKey(space), {
+			addMenuItems: this.addMenuItems,
 			savePins: (pins) => void view.plugin.updateSpace(this.space, { pins }),
-			onRows: () => this.showFold(),
+			onRows: () => {
+				this.showFold();
+				this.showCards();
+			},
+			onOpen: (byKey) => {
+				this.showCards();
+				this.el.addClass("is-in-cards");
+				if (byKey) this.cards?.list.takeFocus();
+			},
 		}));
 		this.showFold();
-		this.queryEl = this.el.createDiv({ cls: "sidebar-spaces-query", attr: { "aria-hidden": "true" } });
+		this.queryEl = mainEl.createDiv({ cls: "sidebar-spaces-query", attr: { "aria-hidden": "true" } });
 	}
 
 	onload(): void {
@@ -107,10 +123,11 @@ class Pane extends Component {
 		this.space = space;
 		this.titleEl.setText(space.name);
 		for (const { el, only } of this.actions) if (only) el.toggle(only === space.kind);
+		this.setBeside(this.view.plugin.showsCards());
 		this.list.setPins(space.pins ?? []);
 		setIcon(this.tab, space.icon);
 		setTooltip(this.tab, space.name, { placement: "top" });
-		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base, space.kind === "handpick" && space.picks, space.kind !== "base" && space.sort]);
+		const shown = JSON.stringify([space.kind, space.path, space.view, space.kind === "base" && !space.path && space.base, space.kind === "handpick" && space.picks, space.kind !== "base" && this.view.plugin.sortOf(space)]);
 		if (shown !== this.shown) {
 			this.shown = shown;
 			this.reload();
@@ -121,14 +138,41 @@ class Pane extends Component {
 	setCurrent(current: boolean): void {
 		this.tab.toggleClass("is-active", current);
 		this.tab.setAttr("aria-selected", current);
-		for (const el of [this.tab, this.titleEl, ...this.actions.map(({ el }) => el), this.list.scrollEl]) el.tabIndex = current ? 0 : -1;
+		const cards = this.cards ? [this.cards.backEl, this.cards.list.scrollEl] : [];
+		for (const el of [this.tab, this.titleEl, ...this.actions.map(({ el }) => el), this.list.scrollEl, ...cards]) el.tabIndex = current ? 0 : -1;
+	}
+
+	private setBeside(beside: boolean): void {
+		if (beside === !!this.cards) return;
+		if (this.cards) {
+			this.removeChild(this.cards);
+			this.cards = null;
+		} else {
+			this.cards = this.addChild(new CardsPane(this.view.app, this.el, {
+				addMenuItems: this.addMenuItems,
+				onLeave: (byKey) => {
+					this.el.removeClass("is-in-cards");
+					if (byKey) this.list.takeFocus(this.list.opened?.id);
+				},
+			}));
+			this.setCurrent(this.tab.hasClass("is-active"));
+		}
+		this.list.setLayout(beside ? "folders" : "tree");
+	}
+
+	/* With no folder or group in the space, the list has all the room. */
+	private showCards(): void {
+		const { opened } = this.list;
+		this.el.toggleClass("has-cards", !!opened);
+		if (opened) this.cards?.show(opened, this.view.plugin.sortOf(this.space));
+		else this.el.removeClass("is-in-cards");
 	}
 
 	/* A base sorts itself, by any property, and has its own popup for that. Where that
 	   cannot be opened, its toolbar in the dialog still can. */
 	private async sort(): Promise<void> {
 		const { space, sortEl, view } = this;
-		if (space.kind !== "base") return view.showSortMenu(sortEl, space);
+		if (space.kind !== "base") return view.showSortMenu(sortEl, view.plugin.sortOf(space), (sort) => void view.plugin.updateSpace(space, { sort }));
 		const opened = await openSort(view.app, space, sortEl, this, (base) => void view.plugin.updateSpace(space, { base }));
 		if (!opened) view.plugin.editSpace(space);
 	}
@@ -150,7 +194,8 @@ class Pane extends Component {
 	reload(): void {
 		if (this.source) this.removeChild(this.source);
 		const { app } = this.view;
-		const { kind, path, picks = [], sort } = this.space;
+		const { kind, path, picks = [] } = this.space;
+		const sort = this.view.plugin.sortOf(this.space);
 		const edits = sort === "byModifiedTime" || sort === "byModifiedTimeReverse";
 		const problem = (message: string) => this.list.setProblem(message);
 		const start = () => {
@@ -176,9 +221,11 @@ export class SpacesView extends ItemView {
 	private current: string | null;
 	/* On the way to a space that was picked, not swiped to: where from, and in what look. */
 	private glide: { at: number; look: Look } | null = null;
+	/* The width that the spaces were last put in place for. */
+	private held = 0;
 	private worn = lookOf();
-	/* Whether the window wears a style at all, and, as that changes, from what look it
-	   fades and since when. */
+	/* Whether the window wears a style at all, and, as that changes or the space in sight is
+	   deleted, from what look it fades and since when. */
 	private isOn = false;
 	private fade: { look: Look; since: number } | null = null;
 	private frame = 0;
@@ -218,9 +265,6 @@ export class SpacesView extends ItemView {
 		this.registerDomEvent(this.switcher, "keydown", (evt) => this.onSwitcherKey(evt));
 		this.registerDomEvent(this.scroller, "scroll", () => this.follow(), { passive: true });
 		this.registerDomEvent(this.scroller, "scrollend", () => {
-			/* A closed sidebar has no width, and so no place to read. */
-			if (!this.scroller.clientWidth) return;
-			this.remember(this.indexAt());
 			this.glide = null;
 			this.follow();
 		});
@@ -235,6 +279,7 @@ export class SpacesView extends ItemView {
 		});
 		/* Comes with every change of tab, in a closed sidebar too. */
 		this.registerEvent(this.app.workspace.on("resize", () => {
+			this.makeRoom();
 			if (this.isOn !== this.shouldBeOn()) this.dress(this.index(), this.index());
 		}));
 		this.registerEvent(this.app.workspace.on("css-change", () => renewGlass(this.app)));
@@ -252,8 +297,9 @@ export class SpacesView extends ItemView {
 	/* Makes the pane match the settings. Spaces that stay keep their list. */
 	sync(): void {
 		if (!this.track) return;
-		const { spaces, noteStyle, showName, actionPosition } = this.plugin.settings;
-		this.contentEl.toggleClass("is-spacious", noteStyle === "spacious");
+		const { spaces, showName, actionPosition } = this.plugin.settings;
+		this.contentEl.toggleClass("is-beside", this.plugin.showsCards());
+		this.makeRoom();
 		this.contentEl.toggleClass("has-no-names", !showName);
 		this.contentEl.toggleClass("has-no-actions", !this.plugin.showsActions());
 		this.contentEl.toggleClass("has-actions-below", actionPosition === "below");
@@ -262,6 +308,11 @@ export class SpacesView extends ItemView {
 
 		for (const [id, pane] of this.panes) {
 			if (spaces.some((space) => space.id === id)) continue;
+			/* The one after the space in sight takes its place, or else the one before. */
+			if (id === this.current) {
+				this.remember(Math.min(Number(pane.el.style.order), spaces.length - 1));
+				this.startFade();
+			}
 			this.panes.delete(id);
 			this.removeChild(pane);
 		}
@@ -285,6 +336,22 @@ export class SpacesView extends ItemView {
 			this.track.createDiv("sidebar-spaces-stop").style.insetInlineStart = `${(i * 100) / spaces.length}%`;
 		});
 		this.hold();
+	}
+
+	/* Cards need room beside the list, so the sidebar gets wider when their style is chosen,
+	   and goes back when it is left. In between, its width is the user's. */
+	private makeRoom(): void {
+		const { app, leaf } = this;
+		const beside = this.plugin.showsCards();
+		let before = app.loadLocalStorage(WIDTH_KEY) as number | null;
+		const width = sidebarWidth(leaf);
+		if (width && beside !== !!before) {
+			const most = 0.6 * this.containerEl.win.innerWidth;
+			sidebarWidth(leaf, before ?? Math.max(width, Math.min(Math.min(width, LIST_PX) + CARDS_PX, most)));
+			before = beside ? width : null;
+			app.saveLocalStorage(WIDTH_KEY, before);
+		}
+		if (before) this.contentEl.style.setProperty("--sidebar-spaces-list-width", `${Math.min(Math.round(before), LIST_PX)}px`);
 	}
 
 	step(by: number): void {
@@ -327,18 +394,26 @@ export class SpacesView extends ItemView {
 		}
 		if (space.kind === "handpick") add("action", "Add note or folder", "lucide-list-plus", () => this.plugin.promptAddPick(space));
 		add("new", "New space", "lucide-plus", () => this.plugin.promptNewSpace());
+		menu.addItem((item) =>
+			item
+				.setSection("danger")
+				.setTitle("Delete space")
+				.setIcon("lucide-trash-2")
+				.setWarning(true)
+				.onClick(() => this.plugin.confirmRemoveSpace(space)),
+		);
 		if ("clientX" in at) return void menu.showAtMouseEvent(at);
 		this.showUnder(at, menu);
 	}
 
-	showSortMenu(el: HTMLElement, space: Space): void {
+	showSortMenu(el: HTMLElement, current: SortBy, save: (sort: SortBy) => void): void {
 		const menu = new Menu();
 		for (const [sort, name] of Object.entries(SORT_NAMES) as [SortBy, string][]) {
 			menu.addItem((item) =>
 				item
 					.setTitle(name)
-					.setChecked(sort === (space.sort ?? "alphabetical"))
-					.onClick(() => void this.plugin.updateSpace(space, { sort })),
+					.setChecked(sort === current)
+					.onClick(() => save(sort)),
 			);
 			/* In pairs, as in the File Explorer. */
 			if (sort.endsWith("Reverse")) menu.addSeparator();
@@ -376,28 +451,35 @@ export class SpacesView extends ItemView {
 	/* The icons as they are seen; in the page they stay in the order they were made. */
 	private tabs = () => this.plugin.settings.spaces.flatMap((space) => this.panes.get(space.id)?.tab ?? []);
 	private rtl = () => getComputedStyle(this.scroller).direction === "rtl";
-	/* Not clientWidth, which is rounded: each space would be off by a little more. */
-	private width = () => Math.max(1, this.scroller.getBoundingClientRect().width);
+	/* The styles keep it at whole pixels. */
+	private width = () => Math.max(1, this.scroller.clientWidth);
 	private offset = (i: number) => i * this.width() * (this.rtl() ? -1 : 1);
 	/* Where the scroller is, counted in spaces: 1.5 is halfway from the second to the third.
-	   It stops at whole pixels and a space can start between two, so near enough is there. */
+	   It stops at the pixels of the screen, and when Obsidian is zoomed a space can start
+	   between two of those, so near enough is there. */
 	private position = () => {
 		const at = Math.abs(this.scroller.scrollLeft) / this.width();
 		const nearest = Math.round(at);
 		return Math.abs(at - nearest) * this.width() < 1 ? nearest : at;
 	};
-	private indexAt = () => Math.round(this.position());
 
 	private hold(): void {
 		this.glide = null;
-		if (this.scroller.clientWidth) this.scroller.scrollLeft = this.offset(this.index());
+		if (this.scroller.clientWidth) {
+			this.held = this.width();
+			this.scroller.scrollLeft = this.offset(this.index());
+		}
 		this.light(this.index(), this.index());
 	}
 
-	/* A swipe lights each space as it comes. A picked one is lit from the start,
-	   and those passed on the way are not. */
+	/* A swipe lights each space as it comes, and that is the current one from then on. A
+	   picked one is lit from the start, and those passed on the way are not. */
 	private follow(): void {
-		this.light(this.glide ? this.index() : this.indexAt(), this.position());
+		/* At a new width, or none in a closed sidebar, the offset is still that of the old
+		   one and says nothing. The spaces are held in place right after. */
+		if (this.width() !== this.held) return;
+		if (!this.glide) this.remember(Math.round(this.position()));
+		this.light(this.index(), this.position());
 	}
 
 	private remember(i: number): void {
@@ -431,7 +513,7 @@ export class SpacesView extends ItemView {
 		const { glide, picked } = this;
 		const { spaces } = this.plugin.settings;
 		const isOn = this.shouldBeOn();
-		if (isOn !== this.isOn) this.fade = this.isStill() ? null : { look: this.worn, since: performance.now() };
+		if (isOn !== this.isOn) this.startFade();
 		this.isOn = isOn;
 		const look = (i: number) => lookOf(isOn ? (picked ?? spaces[i])?.style : undefined);
 		const i = Math.floor(position);
@@ -442,6 +524,10 @@ export class SpacesView extends ItemView {
 		this.worn = this.fade ? blend(this.fade.look, there, t * t * (3 - 2 * t)) : there;
 		wearStyle(this.app, this.worn, look(active), [picked, ...spaces].some((space) => space?.style?.translucency));
 		if (this.fade) this.frame = window.requestAnimationFrame(() => this.dress(active, position));
+	}
+
+	private startFade(): void {
+		this.fade = this.isStill() ? null : { look: this.worn, since: performance.now() };
 	}
 
 	/* While this is the tab chosen in its sidebar, even a closed one, or a style is being

@@ -26,7 +26,11 @@ export class SpacesSettingTab extends PluginSettingTab {
 				})),
 				addItem: { name: "New space", action: () => plugin.promptNewSpace() },
 				onReorder: (from, to) => void plugin.moveSpace(from, to),
-				onDelete: (index) => void plugin.confirmRemoveSpace(index),
+				onDelete: (index) => {
+					/* The list has already dropped the row, and it may yet stay. */
+					this.update();
+					plugin.confirmRemoveSpace(plugin.settings.spaces[index]);
+				},
 			},
 			{
 				type: "group",
@@ -49,7 +53,7 @@ export class SpacesSettingTab extends PluginSettingTab {
 					},
 					{
 						name: "Note style",
-						control: { type: "dropdown", key: "noteStyle", options: { compact: "Compact", spacious: "Spacious" } },
+						control: { type: "dropdown", key: "noteStyle", options: { default: "Default", cards: "Cards" } },
 					},
 				],
 			},

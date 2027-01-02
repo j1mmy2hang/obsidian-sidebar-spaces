@@ -45,13 +45,16 @@ Your files stay where they are.
 - **Sort a space:** select the sort button beside its name. A folder or handpicked space has the same options as the File Explorer.
   A base sorts by any property, or several, just as in Bases.
 - **Collapse or expand all folders or groups:** select the arrows beside the space's name, or right-click its icon.
-- **Pin a note or folder:** drag it to the top of a space, or right-click it and select **Pin**. Pins stay on top, above a line; drag them to change their order, or below the line to unpin.
+- **Pin a note or folder:** drag it to the top of a space, or right-click it and select **Pin**. Pins stay on top, apart from the rest; drag them to change their order, or below them to unpin.
 - **Move a note between handpicked spaces:** right-click it in the space, or run **Move current note to another space**. **Remove** works the same way.
 - **Style a space:** a new space starts with a color of its own. To change it, edit the space and select the palette beside its name, or **×** to remove it.
   Pick a color on the wheel or from [Flexoki](https://stephango.com/flexoki), and add up to two more with **+** for a gradient. Then set how much it tints the sidebars and tab bar, how much of your desktop shows through (macOS only), and its grain (desktop only). Text stays readable whatever you pick.
   On desktop, your notes take on a trace of the color too, as tinted paper does. To keep them plain, select the page in the corner of the wheel.
+- **See notes as cards:** go to Settings → Sidebar Spaces → Note style, and choose **Cards**.
+  A folder or group then opens beside the list, with each of its notes as a card: its name, first words and date. Notes at the top of a space stay in the list.
+  A folder shows all notes in it and its subfolders, the newest first, under their dates, until you sort the space another way. Its arrow unfolds its subfolders. A space with only notes shows them all as cards. Where there is no room for two panes, as on a phone, the cards take the place of the list.
 - **Reorder spaces:** drag an icon sideways. On mobile, go to Settings → Sidebar Spaces.
-- **Delete a space:** go to Settings → Sidebar Spaces.
+- **Delete a space:** right-click its icon or select its name, then select **Delete space**. You can also do it in Settings → Sidebar Spaces.
 - **Use the keyboard:** set hotkeys for **Next space**, **Previous space**, or **Go to** any one space.
 - **Closed the sidebar tab?** Run **Show spaces** from the command palette.
 
@@ -89,7 +92,10 @@ npm test
 | `src/base-view.ts` | Runs a base and passes on its results |
 | `src/path-watch.ts` | Follows folders and notes and passes them on |
 | `src/tree.ts` | Turns a folder, results or picks into rows; no DOM |
-| `src/space-list.ts` | Draws rows, only those near the window |
+| `src/space-list.ts` | Draws rows or cards, only those near the window |
+| `src/cards-pane.ts` | The pane of cards beside a list |
+| `src/card.ts` | Reads what the cards in sight say of their notes |
+| `src/preview.ts` | Turns a note into its first words, and a time into a date; no DOM |
 | `src/spaces-view.ts` | The pane, the swipe and the switcher |
 | `src/space-editor.ts` | Edit and create dialogs |
 | `src/style.ts` | What a space's style is, and how the window wears it |
@@ -108,5 +114,6 @@ MIT
 
 ## Acknowledgements
 
-- Inspired by spaces in [Arc](https://arc.net) by The Browser Company. Not affiliated. 
+- Inspired by spaces in [Arc](https://arc.net) by The Browser Company. Not affiliated.
+- The cards are inspired by [Notebook Navigator](https://github.com/johansan/notebook-navigator) by Johan Sanneblad. Not affiliated, and none of its code is used.
 - The demo uses [kepano's vault](https://github.com/kepano/kepano-obsidian).

@@ -1,10 +1,10 @@
-import { Notice, Plugin } from "obsidian";
+import { ConfirmationModal, Notice, Plugin } from "obsidian";
 import type { Modal, TAbstractFile } from "obsidian";
 import { BASES_VIEW_TYPE, EMPTY_BASE, SpaceBasesView } from "./base-view.ts";
 import { catchBlockEdits } from "./internals.ts";
 import { SpacesSettingTab } from "./settings.ts";
-import { ConfirmModal, NewSpaceModal, NotePicker, SpaceModal, SpacePicker } from "./space-editor.ts";
-import { HOVER_SOURCE } from "./space-list.ts";
+import { NewSpaceModal, NotePicker, SpaceModal, SpacePicker } from "./space-editor.ts";
+import { forgetFolds, HOVER_SOURCE } from "./space-list.ts";
 import { foldsKey, SpacesView, VIEW_TYPE } from "./spaces-view.ts";
 import type { SpaceStyle } from "./style.ts";
 import { isWithin } from "./tree.ts";
@@ -50,7 +50,8 @@ const without = ({ picks = [] }: Space, { path }: TAbstractFile) => picks.filter
 
 interface Settings {
 	spaces: Space[];
-	noteStyle: "compact" | "spacious";
+	/* With cards, folders and groups open beside the list, with their notes as cards. */
+	noteStyle: "default" | "cards";
 	showName: boolean;
 	actionPosition: "beside" | "below";
 	showActions: boolean;
@@ -58,7 +59,7 @@ interface Settings {
 	placed: boolean;
 }
 
-const DEFAULTS: Settings = { spaces: [], noteStyle: "compact", showName: true, actionPosition: "beside", showActions: true, placed: false };
+const DEFAULTS: Settings = { spaces: [], noteStyle: "default", showName: true, actionPosition: "beside", showActions: true, placed: false };
 
 export default class SidebarSpacesPlugin extends Plugin {
 	declare settings: Settings;
@@ -168,7 +169,9 @@ export default class SidebarSpacesPlugin extends Plugin {
 		/* Loaded counts as well as saved, or a change back to the last save would be missed. */
 		this.written = JSON.stringify(found);
 		const saved = found as Partial<Settings> | null;
-		this.settings = { ...DEFAULTS, ...saved, spaces: saved?.spaces ?? [] };
+		/* A style that is no longer there becomes the default. */
+		const noteStyle = saved?.noteStyle === "cards" ? "cards" : DEFAULTS.noteStyle;
+		this.settings = { ...DEFAULTS, ...saved, noteStyle, spaces: saved?.spaces ?? [] };
 	}
 
 	/* --- spaces ------------------------------------------------------------ */
@@ -214,13 +217,14 @@ export default class SidebarSpacesPlugin extends Plugin {
 		await this.commit();
 	}
 
-	confirmRemoveSpace(index: number): void {
-		const space = this.settings.spaces[index];
-		if (!space) return;
-		/* The settings list has already dropped the row. */
-		this.tab.update();
+	/* Cancel comes first, so it has the focus and Return is safe. */
+	confirmRemoveSpace(space: Space): void {
 		this.openDialog(
-			new ConfirmModal(this.app, `Delete “${space.name}”?`, this.fate(space), "Delete", () => this.removeSpace(this.settings.spaces.indexOf(space))),
+			new ConfirmationModal(this.app)
+				.setTitle(`Delete “${space.name}”?`)
+				.setContent(this.fate(space))
+				.addCancelButton()
+				.addButton((button) => button.setButtonText("Delete").setDestructive().setCta().onClick(() => this.removeSpace(space))),
 		);
 	}
 
@@ -243,12 +247,14 @@ export default class SidebarSpacesPlugin extends Plugin {
 		return base && base !== EMPTY_BASE ? `${kept} Its earlier custom base will be deleted.` : kept;
 	}
 
-	async removeSpace(index: number): Promise<void> {
-		if (index < 0) return;
-		const [space] = this.settings.spaces.splice(index, 1);
+	private async removeSpace({ id }: Space): Promise<void> {
+		const { spaces } = this.settings;
+		/* Settings that synced in meanwhile have other objects, or no such space. */
+		const space = spaces.find((other) => other.id === id);
 		if (!space) return;
+		spaces.remove(space);
 		this.removeCommand(`go-to-${space.id}`);
-		this.app.saveLocalStorage(foldsKey(space), null);
+		forgetFolds(this.app, foldsKey(space));
 		await this.commit();
 	}
 
@@ -344,6 +350,17 @@ export default class SidebarSpacesPlugin extends Plugin {
 
 	showsActions(): boolean {
 		return this.settings.showActions && this.canShowActions();
+	}
+
+	/* Whether folders and groups open beside the list, as cards, or unfold in it. */
+	showsCards(): boolean {
+		return this.settings.noteStyle === "cards";
+	}
+
+	/* One order for all notes of a space, in the list and on cards. Until one is picked, each
+	   style has its own: a list goes from A to Z, and cards start with the newest. */
+	sortOf(space: Space): SortBy {
+		return space.sort ?? (this.showsCards() ? "byModifiedTime" : "alphabetical");
 	}
 
 	syncViews(): void {

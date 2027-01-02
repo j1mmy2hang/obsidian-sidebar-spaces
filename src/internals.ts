@@ -1,7 +1,7 @@
 /* Everything the plugin takes from Obsidian that is not in its public API, in
    one place. Each has a fallback, so losing one costs a nicety, not the list. */
 import { Platform } from "obsidian";
-import type { App, MarkdownPostProcessorContext, TAbstractFile, TFile, TFolder } from "obsidian";
+import type { App, MarkdownPostProcessorContext, TAbstractFile, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 
 interface Draggable {
 	type: string;
@@ -48,6 +48,18 @@ export const dragManager = (app: App) => inside(app).dragManager;
 export function isListed(app: App, file: TFile): boolean {
 	const { viewRegistry, vault } = inside(app);
 	return (viewRegistry?.isExtensionRegistered?.(file.extension) ?? true) || !!vault.getConfig?.("showUnsupportedFiles");
+}
+
+/* The width of the sidebar a pane is in, in pixels: sets it if one is given. Null where
+   there is none to set: in a closed sidebar, the main area or a phone's drawer. */
+export function sidebarWidth(leaf: WorkspaceLeaf, width?: number): number | null {
+	const side = leaf.getRoot() as unknown as { collapsed?: boolean; size?: number; setSize?(width: number): void };
+	if (side.collapsed !== false || !side.size || !side.setSize) return null;
+	if (width) {
+		side.setSize(width);
+		void leaf.view.app.workspace.requestSaveLayout();
+	}
+	return side.size;
 }
 
 /* Obsidian can only make a window of glass on a Mac. */

@@ -4,6 +4,8 @@
 .sidebar-spaces.view-content {
   /* Where the name starts and its buttons end. */
   --sidebar-spaces-edge: var(--size-4-5);
+  /* The switcher floats over the foot of the lists, which have room for it at their end. */
+  --sidebar-spaces-bar: calc(var(--icon-size) + 2 * var(--size-2-3) + 2 * var(--size-4-2));
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -22,7 +24,7 @@
 
 /* No line of text ends on a word by itself. Only the style of wrapping, so a
    name kept to one line stays on it. */
-:is(.sidebar-spaces, .sidebar-spaces-modal, .sidebar-spaces-confirm, .sidebar-spaces-picker, .sidebar-spaces-spaces, .sidebar-spaces-appearance) {
+:is(.sidebar-spaces, .sidebar-spaces-modal, .sidebar-spaces-picker, .sidebar-spaces-spaces, .sidebar-spaces-appearance) {
   text-wrap-style: pretty;
 }
 
@@ -34,6 +36,9 @@
 .sidebar-spaces-scroller {
   flex: 1 1 0;
   min-height: 0;
+  /* A scroll stops at whole pixels. With spaces as wide as that, each is always exactly in
+     its place, and nothing shakes while the sidebar is resized. */
+  width: round(down, 100%, 1px);
   display: flex;
   overflow: auto hidden;
   scroll-snap-type: x mandatory;
@@ -67,6 +72,12 @@
   flex: 0 0 calc(100% / var(--spaces));
   min-width: 0;
   display: flex;
+}
+
+.sidebar-spaces-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
 }
 
@@ -87,7 +98,10 @@
       animation-timing-function: linear(0 0%, .0188 2%, .0365 4%, .0523 6%, .0654 8%, .0755 10%, .0823 12%, .0859 14%, .0863 16%, .0842 18%, .0801 20%, .075 22%, .0696 24%, .0643 26%, .0589 28%, .0536 30%, .0482 32%, .0428 34%, .0375 36%, .0321 38%, .0268 40%, .0214 42%, .0161 44%, .0107 46%, .0054 48%, 0 50%, -.0054 52%, -.0107 54%, -.0161 56%, -.0214 58%, -.0268 60%, -.0321 62%, -.0375 64%, -.0428 66%, -.0482 68%, -.0536 70%, -.0589 72%, -.0643 74%, -.0696 76%, -.075 78%, -.0801 80%, -.0842 82%, -.0863 84%, -.0859 86%, -.0823 88%, -.0755 90%, -.0654 92%, -.0523 94%, -.0365 96%, -.0188 98%, 0 100%);
     }
 
-    .sidebar-spaces-pane:dir(rtl) {
+    /* Nor while the edge of the sidebar is dragged: for a frame it would go by the old
+       width, and the space would jump. */
+    .sidebar-spaces-pane:dir(rtl),
+    .workspace-split:has(> .workspace-leaf-resize-handle.is-active) .sidebar-spaces-pane {
       animation: none;
     }
   }
@@ -130,12 +144,9 @@
   row-gap: 10px;
 }
 
-.sidebar-spaces-title {
-  flex: 1;
+/* The names of the space and of what is open beside its list, level with each other. */
+:is(.sidebar-spaces-title, .sidebar-spaces-cards-title) {
   min-width: 0;
-  /* All the height there is to click. */
-  margin-block: calc(var(--size-4-2) * -1);
-  padding-inline: var(--sidebar-spaces-edge) var(--size-4-1);
   line-height: 40px;
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
@@ -143,6 +154,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-spaces-title {
+  flex: 1;
+  /* All the height there is to click. */
+  margin-block: calc(var(--size-4-2) * -1);
+  padding-inline: var(--sidebar-spaces-edge) var(--size-4-1);
   cursor: var(--cursor);
 }
 
@@ -157,11 +175,14 @@
   display: none;
 }
 
-button.sidebar-spaces-action.clickable-icon {
-  position: relative;
+button:is(.sidebar-spaces-action, .sidebar-spaces-back).clickable-icon {
   flex: none;
   width: auto;
   height: auto;
+}
+
+button.sidebar-spaces-action.clickable-icon {
+  position: relative;
   padding: var(--sidebar-spaces-air);
 }
 
@@ -177,17 +198,37 @@ button.sidebar-spaces-action.clickable-icon.mod-fold {
   margin-inline: calc(var(--icon-size) / -6);
 }
 
-/* The room that the name or the buttons gave the first row. */
-.has-no-names.has-no-actions .sidebar-spaces-list.nav-files-container {
+/* The room that the name or the buttons gave the first row. The cards have a name still. */
+.has-no-names.has-no-actions .sidebar-spaces-main > .sidebar-spaces-list {
   padding-top: var(--size-4-4);
 }
 
 .sidebar-spaces-bar {
+  position: relative;
+  z-index: 1;
   flex: none;
+  height: var(--sidebar-spaces-bar);
+  margin-top: calc(-1 * var(--sidebar-spaces-bar));
+  /* The rows beside the icons are in plain sight, and can be clicked. */
+  pointer-events: none;
+}
+
+/* What goes under the icons fades, and nothing beside them. A phone has glass there. Two
+   gradients add up: one is clear behind the icons from top to bottom, the other at the foot
+   from side to side, so only where both are clear does it fade. */
+body:not(.is-phone) .sidebar-spaces-scroller {
+  --sidebar-spaces-half: calc(var(--spaces) * (var(--icon-size) + 2 * var(--size-2-3) + var(--size-2-1)) / 2);
+  mask-image:
+    linear-gradient(to right, #000 calc(50% - var(--sidebar-spaces-half) - var(--size-4-6)), rgb(0 0 0 / 15%) calc(50% - var(--sidebar-spaces-half)) calc(50% + var(--sidebar-spaces-half)), #000 calc(50% + var(--sidebar-spaces-half) + var(--size-4-6))),
+    linear-gradient(to top, transparent var(--sidebar-spaces-bar), #000 calc(var(--sidebar-spaces-bar) + var(--size-4-6)));
 }
 
 .sidebar-spaces-switcher {
   position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  pointer-events: auto;
   display: flex;
   justify-content: safe center;
   gap: var(--size-2-1);
@@ -333,9 +374,23 @@ body {
   }
 }
 
-/* There is no desktop behind a full screen, and glass only on a Mac. */
-.sidebar-spaces-styled:is(.is-fullscreen, :not(.is-translucent)) {
+/* There is no desktop behind a full screen, and glass only on a Mac, in the main window. */
+.sidebar-spaces-styled:is(.is-fullscreen, .is-popout-window, :not(.is-translucent)) {
   --sidebar-spaces-clearest: 0%;
+}
+
+/* To a window of its own, as the settings or a note can have, Obsidian copies what is on the
+   body and no more. So there it is handed down, from each to the next, to what shows it. */
+.is-popout-window > :is(.app-container, .titlebar),
+.is-popout-window :is(.horizontal-main-container, .workspace, .workspace-split.mod-root) {
+  --sidebar-spaces-solid-start: inherit;
+  --sidebar-spaces-solid-middle: inherit;
+  --sidebar-spaces-solid-end: inherit;
+  --sidebar-spaces-tinge: inherit;
+  --sidebar-spaces-tinge-a: inherit;
+  --sidebar-spaces-tinge-b: inherit;
+  --sidebar-spaces-translucency: inherit;
+  --sidebar-spaces-grain: inherit;
 }
 
 .sidebar-spaces-styled:not(.is-mobile) :is(.app-container, .titlebar) {
@@ -504,7 +559,6 @@ body {
 /* --- The list --------------------------------------------------------------- */
 
 .sidebar-spaces-list {
-  --sidebar-spaces-extra: 0px;
   /* One level in: the File Explorer's own margin, guide and padding. */
   --sidebar-spaces-indent: calc(var(--nav-item-children-margin-start) + var(--nav-indentation-guide-width) + var(--nav-item-children-padding-start));
   position: relative;
@@ -513,13 +567,14 @@ body {
   outline: none;
 }
 
-.is-spacious .sidebar-spaces-list {
-  --sidebar-spaces-extra: 4px;
+/* Room for the switcher, which floats over the foot of the list. */
+.sidebar-spaces .sidebar-spaces-list.nav-files-container {
+  padding-bottom: calc(var(--sidebar-spaces-bar) + var(--size-4-6));
+  scroll-padding-bottom: calc(var(--sidebar-spaces-bar) + var(--size-4-2));
 }
 
-/* The first row's own extra room stands in for the list's. */
-.is-spacious:not(.has-no-names.has-no-actions) .sidebar-spaces-list.nav-files-container {
-  padding-top: calc(var(--size-4-1) - var(--sidebar-spaces-extra));
+.sidebar-spaces .sidebar-spaces-list::-webkit-scrollbar-track {
+  margin-bottom: calc(var(--sidebar-spaces-bar) + var(--size-4-4));
 }
 
 .sidebar-spaces-sizer {
@@ -543,34 +598,27 @@ body {
   pointer-events: none;
 }
 
-/* The line between the pins and the rest, as in Arc: faint, and as wide as the name
-   and its buttons. It closes the pins, so it is a third of the way down the room
-   between the two rows, counting the margin under the upper one. It belongs to the
-   row below it, and so goes where that goes. */
-.sidebar-spaces-row.is-below-pins::after {
+/* Where a dragged note would be pinned. The rows after it step down, so that the line has a
+   place of its own, clear of a row that is lit. */
+.sidebar-spaces-sizer.is-pinning::after {
   content: "";
   position: absolute;
-  top: round(calc((var(--sidebar-spaces-pins-gap) + var(--size-2-1)) * -2 / 3), 1px);
+  top: var(--sidebar-spaces-slot);
   inset-inline: var(--size-4-2);
-  height: 1px;
-  background: var(--background-modifier-border);
-}
-
-/* Where a dragged pin would go; full width also under the last row of an open folder. */
-.sidebar-spaces-row:is(.is-drop-above, .is-drop-below)::after {
-  content: "";
-  position: absolute;
-  top: calc(var(--sidebar-spaces-extra) / 2 - 2px);
-  inset-inline: calc(var(--size-4-2) - var(--depth, 0) * var(--sidebar-spaces-indent)) var(--size-4-2);
   height: 2px;
   border-radius: 1px;
   background: var(--interactive-accent);
   pointer-events: none;
 }
 
-.sidebar-spaces-row.is-drop-below::after {
-  top: auto;
-  bottom: 0;
+.sidebar-spaces-sizer.is-pinning > .is-past-slot {
+  translate: 0 var(--sidebar-spaces-step);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-spaces-row {
+    transition: translate 150ms ease-out;
+  }
 }
 
 /* The guides of every level above, drawn as one repeating background. */
@@ -589,12 +637,8 @@ body {
   );
 }
 
-.sidebar-spaces-row .tree-item-self {
-  border-block: solid transparent var(--sidebar-spaces-extra);
-}
-
-/* Only notes, so they start where an arrow would. */
-.sidebar-spaces-list.is-flat .sidebar-spaces-row .tree-item-self.nav-file-title {
+/* With no arrow in the list, all start where one would be. */
+.sidebar-spaces-list.is-flat .sidebar-spaces-row .tree-item-self:is(.nav-file-title, .nav-folder-title) {
   padding-inline-start: var(--size-4-2);
 }
 
@@ -618,8 +662,9 @@ body {
   color: var(--text-faint);
 }
 
-/* A group looks like a folder in all but colour. */
-.sidebar-spaces-heading .tree-item-self {
+/* A group looks like a folder in all but colour; where it opens beside the list, it is a
+   name to pick like any other. */
+.sidebar-spaces-list:not(.mod-folders) .sidebar-spaces-heading .tree-item-self {
   color: var(--text-faint);
 }
 
@@ -653,6 +698,185 @@ body {
   position: absolute;
   inset: 0;
   height: auto;
+}
+
+/* --- Cards beside the list ------------------------------------------------------
+
+   The note style Cards: a folder or group opens in a pane of its own beside the list.
+   Both are part of the space, so they swipe as one. With no room for two, the cards take
+   the place of the list, and a button leads back. */
+
+.is-beside .sidebar-spaces-pane {
+  container-type: inline-size;
+  overflow: clip;
+}
+
+.sidebar-spaces-cards {
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.has-cards > .sidebar-spaces-cards {
+  display: flex;
+}
+
+.has-cards > :is(.sidebar-spaces-main, .sidebar-spaces-cards) {
+  flex: 0 0 100%;
+  transition: transform 250ms cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+}
+
+/* Out of sight, neither is there for the keyboard; but only once it has slid away. */
+.has-cards:not(.is-in-cards) > .sidebar-spaces-cards,
+.has-cards.is-in-cards > .sidebar-spaces-main {
+  visibility: hidden;
+  transition-delay: 0s, 250ms;
+}
+
+.has-cards.is-in-cards > :is(.sidebar-spaces-main, .sidebar-spaces-cards) {
+  transform: translateX(calc(-100% * var(--direction, 1)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .has-cards > :is(.sidebar-spaces-main, .sidebar-spaces-cards) {
+    transition: none;
+  }
+}
+
+@container (width >= 420px) {
+  .is-beside .has-cards > :is(.sidebar-spaces-main, .sidebar-spaces-cards) {
+    visibility: visible;
+    transform: none;
+    transition: none;
+  }
+
+  /* The list keeps its width, and the cards have the rest. */
+  .is-beside .has-cards > .sidebar-spaces-main {
+    flex: 0 0 clamp(160px, var(--sidebar-spaces-list-width, 45%), 100% - 220px);
+  }
+
+  .is-beside .has-cards > .sidebar-spaces-cards {
+    flex: 1 1 0;
+    border-inline-start: var(--divider-width) solid var(--divider-color);
+  }
+
+  .sidebar-spaces-row .tree-item-self.is-opened {
+    color: var(--nav-item-color-active);
+    background: var(--nav-item-background-active);
+  }
+
+  .is-beside .sidebar-spaces-back {
+    display: none;
+  }
+}
+
+.sidebar-spaces-cards-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--sidebar-spaces-edge);
+}
+
+button.sidebar-spaces-back.clickable-icon {
+  padding: var(--size-4-1);
+  margin-inline-start: calc(-1 * var(--size-4-2));
+}
+
+/* All the height there is, and the margin before it, for a finger; the arrow stays put. */
+.is-mobile button.sidebar-spaces-back.clickable-icon {
+  height: 40px;
+  padding-inline-start: var(--size-4-5);
+  margin-inline-start: calc(-1 * var(--size-4-6));
+}
+
+.sidebar-spaces-mark {
+  --icon-size: var(--icon-xs);
+  align-self: center;
+  flex: none;
+  display: flex;
+  margin-inline-end: var(--size-2-3);
+  color: var(--icon-color);
+  opacity: var(--icon-opacity);
+}
+
+/* All of the row's height, and the room before it, belongs to the arrow: beside it, a
+   click opens the folder. */
+.mod-folders .tree-item-self .collapse-icon::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--size-4-1)) -2px calc(-1 * var(--size-4-1)) calc(-1 * var(--size-4-1));
+}
+
+/* A line for the name, two for the first words and one for the date. The height is known
+   before the words are read, so nothing moves as they come in. */
+.mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-self {
+  --sidebar-spaces-line: round(calc(var(--nav-item-size) * 1.4), 1px);
+  display: block;
+  height: calc(4 * var(--sidebar-spaces-line) + 2 * var(--size-4-2));
+  padding: var(--size-4-2);
+  line-height: var(--sidebar-spaces-line);
+}
+
+/* The rows of a phone end in half circles, which is too round for a card. */
+.is-mobile .mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-self {
+  --nav-item-radius: var(--radius-l);
+}
+
+/* A note with no text, or another kind of file. */
+.mod-cards .sidebar-spaces-row.is-short .tree-item-self {
+  height: calc(2 * var(--sidebar-spaces-line) + 2 * var(--size-4-2));
+}
+
+/* A date: nothing to click, and nearer to its own notes than to those before. */
+.mod-cards .sidebar-spaces-row.is-date {
+  pointer-events: none;
+}
+
+.mod-cards .sidebar-spaces-row.is-date .tree-item-self {
+  height: calc(var(--sidebar-spaces-line) + var(--size-4-4));
+  padding-block: var(--size-4-3) var(--size-4-1);
+}
+
+.mod-cards .sidebar-spaces-row.is-date .tree-item-inner {
+  color: var(--text-faint);
+}
+
+.mod-cards .tree-item-self::before {
+  content: none;
+}
+
+.mod-cards .sidebar-spaces-row:where(:not(.is-pin)) .tree-item-inner {
+  display: block;
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.sidebar-spaces-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  /* Evened out, the words would jump between the lines at every new width. */
+  text-wrap-style: auto;
+  color: var(--text-muted);
+}
+
+.sidebar-spaces-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+.sidebar-spaces-row.has-line::after {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  inset-inline: var(--size-4-2);
+  height: 1px;
+  background: var(--background-modifier-border);
 }
 
 /* --- No spaces yet ----------------------------------------------------------- */
@@ -689,51 +913,6 @@ body {
 
 .bases-embed .bases-view[data-view-type="sidebar-space"] {
   height: 320px;
-}
-
-/* --- Confirm --------------------------------------------------------------------- */
-
-/* An alert: one question, two answers. Cancel is the way out, so no close button. */
-.modal.sidebar-spaces-confirm {
-  --dialog-width: 320px;
-  min-height: 0;
-  padding: var(--size-4-5);
-}
-
-.modal.sidebar-spaces-confirm > .modal-header-button {
-  display: none;
-}
-
-.sidebar-spaces-confirm .modal-header {
-  margin: 0;
-  padding: 0;
-}
-
-.sidebar-spaces-confirm .modal-title {
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold);
-  line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
-}
-
-.sidebar-spaces-confirm .modal-content {
-  margin-top: var(--size-4-1);
-  font-size: var(--font-ui-small);
-  line-height: var(--line-height-tight);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-/* Obsidian centres a title on a phone. */
-.is-phone .sidebar-spaces-confirm .modal-content {
-  text-align: center;
-}
-
-.sidebar-spaces-confirm-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--size-4-2);
-  margin-top: var(--size-4-4);
 }
 
 /* --- Settings -------------------------------------------------------------------- */
@@ -800,6 +979,16 @@ body {
 /* The menu's arrow ends where the toggle does. */
 .sidebar-spaces-appearance .setting-item-control .dropdown {
   margin-inline-end: calc(-1 * var(--size-2-3));
+}
+
+/* A capsule as high as the toggles need, as macOS has it. It goes evenly around its arrows,
+   and they end where the toggles do. */
+body:not(.is-mobile) .sidebar-spaces-appearance .setting-item-control .dropdown {
+  height: 24px;
+  margin-inline-end: -3px;
+  padding-inline: 10px 27px;
+  border-radius: 12px;
+  background-position: var(--inset-end) 5.5px top 50%, var(--inset-end) -1px top 50%;
 }
 
 /* Fingers still need the room. */
@@ -1699,7 +1888,7 @@ button.sidebar-spaces-kind:focus-visible {
   --sidebar-spaces-bar-edge: 28px;
 }
 
-.is-phone .sidebar-spaces-title {
+.is-phone :is(.sidebar-spaces-title, .sidebar-spaces-cards-title) {
   font-size: var(--font-ui-medium);
 }
 
@@ -1711,14 +1900,11 @@ button.sidebar-spaces-kind:focus-visible {
 }
 
 .is-phone .sidebar-spaces-bar {
-  position: relative;
-  /* Over the fade that Obsidian draws across the foot of the drawer. */
-  z-index: 1;
+  /* Also over the fade that Obsidian draws across the foot of the drawer. */
   align-self: center;
   /* At most as wide as the buttons below; more spaces than that scroll. */
   max-width: calc(100% - 2 * var(--sidebar-spaces-bar-edge));
-  height: var(--sidebar-spaces-bar);
-  margin: calc(-1 * var(--sidebar-spaces-bar)) 0 var(--size-4-2);
+  margin-bottom: var(--size-4-2);
   border-radius: var(--sidebar-spaces-bar);
 }
 
